@@ -1,84 +1,82 @@
 # LineageOS 24.0 (Android 17) for the Galaxy Note8 (SM-N950F, greatlte)
 
-Patches, manifests and build scripts for an unofficial LineageOS 24.0 port. It keeps Samsung's
-4.4 kernel and forward-ports the universal8895 LineageOS 23.2 trees to Android 17.
-
+Unofficial LineageOS 24.0 port: patches, manifests and build scripts. It still runs Samsung's 4.4 kernel. The device side is the
+universal8895 LineageOS 23.2 trees, moved up to Android 17.
 
 ## What's added
 
-Compared with plain LineageOS and the trees this port is based on. Numbers were measured on the author's phone.
+This is what's different from plain LineageOS and from the trees I started with. All numbers are from my own phone.
 
 ### Google build only
 
-Not in the releases, because these apps may not be redistributed. The scripts here build it.
+I can't redistribute these apps, so they're not in the releases. You can build this variant yourself with the scripts here.
 
-| Added | Details |
-|---|---|
-| **Google Camera built in** | ZGCAM 7.4 as a system app, with a settings file made for the Note8 (`/system/etc/gcam/`, load it once in the camera). HDR+ photos, 1080p and 4K video |
-| **Google apps built in** | NikGapps Core 17: Play Store, Play services, contacts and calendar sync |
-| **Circle to Search** | Works natively: hold the navigation handle or the home button. The Google app is built in |
-| **Bixby key** | A short press starts Circle to Search. Can be changed in Settings -> Buttons |
+- Google Camera (ZGCAM 7.4) as a system app, with HDR+ photos and 1080p and 4K video. My Note8 settings file is in `/system/etc/gcam/`, load it once in the camera
+- NikGapps Core 17: Play Store, Play services, contacts and calendar sync
+- Circle to Search. Hold the navigation handle or the home button. It runs natively and the Google app it needs is built in
+- A short press on the Bixby key also starts Circle to Search. You can change that in Settings -> Buttons
 
 ### Camera and video (both builds)
 
-- **Electronic video stabilization** on top of the optical one, up to 1080p at 30 fps. Off in 4K and slow motion
-- **4K video** (3840x2160, 30 fps) with the back camera
-- Camera library fixed: no more freeze after one photo, clips no longer start about 3.5 s late, no crash when the camera is closed abruptly
+- Electronic video stabilization on top of the optical one, up to 1080p at 30 fps. It's off in 4K and slow motion
+- 4K video (3840x2160, 30 fps) with the back camera
+- Fixed the camera library: it froze after one photo, started clips about 3.5 s late and crashed when the camera was closed abruptly
 - Recordings no longer stall while the phone writes to storage
-- Gallery (Glimpse) opens the photo when its thumbnail is tapped in Google Camera
-- Hardware **VP9** decoding works, with about a third of the processor time of software decoding
-- Correct **video colours** (BT.709, BT.2020, full range). The stock Mali driver draws every video as BT.601
+- Tapping the thumbnail in Google Camera opens the photo in the gallery (Glimpse)
+- Hardware VP9 decoding works and takes about a third of the CPU time of software decoding
+- Video colours are correct (BT.709, BT.2020, full range). The stock Mali driver draws every video as BT.601
 
 ### Graphics (both builds)
 
-- **Panfrost and PanVK as the default driver** for 64-bit apps: OpenGL ES 3.2 and Vulkan from Mesa, adapted to the Mali-G71 and Samsung's kernel.
-  On average 9 to 22 % faster than stock Mali in OpenGL ES and 2 to 3 % in Vulkan, depending on the set of test scenes (drawn off-screen);
-  some single scenes are slower
-- Shaders fixed for Genshin Impact, which crashed at sign-in, and compiled several times faster when they are large
-- Stock Mali stays as the fallback. `panfrost status`, `panfrost gles on|off`, `panfrost vulkan on|off` as root switch between them after a restart.
-  If a start with Panfrost doesn't finish, the next one goes back to Mali
-- Vulkan of the stock Mali driver works for apps as well (it was missing from the image)
+64-bit apps use Panfrost and PanVK by default: OpenGL ES 3.2 and Vulkan from Mesa, adapted to the Mali-G71 and Samsung's kernel.
+Drawing off-screen, it averages 9 to 22 % faster than stock Mali in OpenGL ES and 2 to 3 % faster in Vulkan, depending on which test
+scenes you count. A few single scenes are slower.
+
+- Genshin Impact used to crash at sign-in because of its shaders. That's fixed, and large shaders compile several times faster
+- Stock Mali is still there as the fallback. Switch as root with `panfrost status`, `panfrost gles on|off` and `panfrost vulkan on|off`, then restart.
+  If the phone doesn't finish starting with Panfrost, the next start goes back to Mali
+- Apps can use the stock driver's Vulkan too. It was missing from the image
 
 ### Speed and battery (both builds)
 
 | Change | Before | After |
 |---|---|---|
-| Scrolling: missed frames in one app drawer test | 65-72 | 1-5 |
-| Seven apps started one after the other | 3.90 s | 3.26 s |
-| Processor load when idle with the screen on (endless Wi-Fi signal reports) | 107 % of a core | 32-36 % |
+| Missed frames in one app drawer scrolling test | 65-72 | 1-5 |
+| Starting seven apps one after the other | 3.90 s | 3.26 s |
+| CPU load when idle with the screen on (endless Wi-Fi signal reports) | 107 % of a core | 32-36 % |
 | Compressed swap (zram) | 2.7 GB | 4.2 GB |
-| Kernel built for speed (`-O2`): finding and opening files | | 11-17 % faster |
+| Finding and opening files, with the kernel built for speed (`-O2`) | | 11-17 % faster |
 
 ### Desktop mode (both builds)
 
-- Desktop with windows on an external monitor over USB-C (DisplayPort)
-- The phone's own screen turns off 15 s after the last touch while the monitor is in use; the power button should wake it
-- The display adapter is now built from source and only sends a new picture to the screen that changed. Meant to stop the phone screen from flickering
+Plug in a monitor over USB-C (DisplayPort) and you get a desktop with windows. The phone's own screen turns off 15 s after the last
+touch while you use the monitor, and the power button should wake it. I also build the display adapter from source now and only send a
+new picture to the screen that changed, which should stop the phone screen from flickering.
 
 ### System (both builds)
 
-- **KernelSU** in the kernel (does nothing until its manager app is installed)
-- **VoLTE and VoWiFi** through PhhIms, depending on the carrier
-- App installs from F-Droid and the recent apps screen no longer crash on the 4.4 kernel
-- Kernel panic while decoding media fixed (memory requests without a valid heap)
+- KernelSU is in the kernel. It does nothing until you install its manager app
+- VoLTE and VoWiFi through PhhIms, if your carrier plays along
+- Installing apps from F-Droid and opening recent apps no longer crash on the 4.4 kernel
+- Fixed a kernel panic while decoding media (memory requests without a valid heap)
 
-### Not confirmed yet
+### Not working or not confirmed yet
 
-- Stabilization while walking and the newest white balance in Google Camera still wait for real test shots
-- Whether the flicker of the phone screen in desktop mode is gone. The phone also loses about 1 % of battery a minute with a monitor connected
-- Play Integrity does not pass
-- Very large games can run out of memory (Zenless Zone Zero needs about 5.3 GB)
+- The released build (no Google apps) hasn't been run on a phone in this version. I use the Google build myself
+- Stabilization while walking and the newest Google Camera white balance still need real test shots
+- I don't know yet if the phone screen flicker in desktop mode is gone. With a monitor connected the phone also loses about 1 % of battery a minute
+- Play Integrity doesn't pass
+- Very large games can run out of memory. Zenless Zone Zero needs about 5.3 GB
 - 32-bit apps always use stock Mali
-- The build without Google apps, which is the one in the releases, has not been run on a phone in this version. The author uses the Google build
 
 ## Layout
 
-- `local_manifests/` - extra repositories, on top of the LineageOS 24.0 manifest
-- `patches/<project>/` - `git format-patch` series per project (`/` in the path is `_`)
-- `scripts/` - sync, patch and build helpers, `scripts/zip/` makes the flashable zip. They expect the sources in `~/l24/src` and this repository in `~/l24/port`
-- `notes/` - how the common tree was ported
-- `tests/camera-fix/` - source of the camera library patch and the stabilizer, with tests
-- `tests/speed/` - what was used to measure scrolling, app starts, idle load and the VP9 decoder
+- `local_manifests/`: extra repositories on top of the LineageOS 24.0 manifest
+- `patches/<project>/`: one `git format-patch` series per project (`/` in the path is `_`)
+- `scripts/`: sync, patch and build helpers. They expect the sources in `~/l24/src` and this repository in `~/l24/port`. `scripts/zip/` makes the flashable zip
+- `notes/`: how the common tree was ported
+- `tests/camera-fix/`: source of the camera library patch and the stabilizer, with tests
+- `tests/speed/`: what I used to measure scrolling, app starts, idle load and the VP9 decoder
 
 ## Building
 
@@ -100,26 +98,25 @@ The Google variant also needs the camera app, see the `.txt` file in `patches/de
 
 ## Flashing
 
-Only for the **SM-N950F** (greatlte), with TWRP. The installer of the zip was tested on a PC with test partitions, not in TWRP yet:
-keep a way back at hand.
+SM-N950F (greatlte) only, with TWRP. I've only tested the zip's installer on a PC with test partitions, not in TWRP, so keep a way back at hand.
 
-1. Back up **EFS and CPEFS** first and keep the copy off the phone: they hold the IMEI.
-2. Copy the zip from the [releases](../../releases) to the phone or a microSD card. Compare its SHA-256.
-3. In TWRP: **Install**, pick the zip, swipe. It checks the phone and the files, writes SYSTEM (vendor is inside) and BOOT, and reads both back.
-4. Coming from another ROM, or changing between the builds with and without Google apps: **Wipe -> Format Data**. This erases the phone.
-   Not needed for an update.
-   For Google apps on the released build, flash a package for Android 17 (ARM64) after the ROM, before the first start. Not tested.
-   MindTheGapps 17.0.0 does not work: the 4.4 kernel can't mount its Play services.
+1. Back up **EFS and CPEFS** first and keep the copy off the phone. Your IMEI is in there.
+2. Download the zip from the [releases](../../releases), compare its SHA-256 and copy it to the phone or a microSD card.
+3. In TWRP, tap Install, pick the zip and swipe. It checks the phone and the files, writes SYSTEM (vendor is inside) and BOOT, then reads both back.
+4. Coming from another ROM, or switching between the builds with and without Google apps, use Wipe -> Format Data. **This erases the phone.** You don't need it for an update.
 5. Restart. The first start takes a minute or more.
 
-`scripts/zip/make-zip.py` makes such a zip from the `system.img` and `boot.img` of a build. The normal LineageOS zip does not work here:
-its installer stops on TWRP's 4.4 kernel. The builds are signed with test keys.
+If you want Google apps on the released build, flash a package for Android 17 (ARM64) after the ROM and before the first start. I haven't
+tested that. MindTheGapps 17.0.0 doesn't work, because the 4.4 kernel can't mount its Play services.
+
+To make a zip from your own build, run `scripts/zip/make-zip.py` on its `system.img` and `boot.img`. The normal LineageOS zip won't install
+here, its installer stops on TWRP's 4.4 kernel. Builds are signed with test keys.
 
 ## Credits
 
-- [CakesTwix](https://github.com/CakesTwix): the [universal8895 trees](https://codeberg.org/universal8895) this port is based on
-- [qcom-toolbox](https://github.com/qcom-toolbox): the [Android 17 port for the Galaxy S8](https://github.com/qcom-toolbox/lineage-24-dreamlte-port);
-  the patches taken from it keep their author
+- [CakesTwix](https://github.com/CakesTwix) for the [universal8895 trees](https://codeberg.org/universal8895) this port is based on
+- [qcom-toolbox](https://github.com/qcom-toolbox) for the [Android 17 port for the Galaxy S8](https://github.com/qcom-toolbox/lineage-24-dreamlte-port).
+  The patches I took from it keep their author
 - [LineageOS](https://github.com/LineageOS), [Mesa](https://mesa3d.org) (Panfrost and PanVK), [acroreiser](https://github.com/acroreiser) (PhhIms),
   [KernelSU](https://github.com/tiann/KernelSU), [NikGapps](https://nikgapps.com), Zoran (ZGCAM)
 
