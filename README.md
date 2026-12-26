@@ -4,22 +4,70 @@ Patches, manifests and build scripts for an unofficial LineageOS 24.0 port. It k
 4.4 kernel and forward-ports the universal8895 LineageOS 23.2 trees to Android 17.
 
 
-## What is in it
+## What's added
 
-- **Graphics:** Mesa Panfrost (OpenGL ES 3.2) and PanVK (Vulkan) for the Mali-G71 as the default driver for 64-bit apps.
-  The stock Mali driver stays in the ROM as the fallback and for 32-bit apps.
-- **Display:** compositing starts 4 ms after the refresh, so Android 17 no longer skips a third of the frames while scrolling
-- **Camera:** fixes in the camera library, electronic video stabilization, 4K video
-- **Video:** hardware VP9, playback with Panfrost
-- **Desktop mode** on an external DisplayPort monitor (USB-C)
-- **VoLTE / VoWiFi** through the open-source PhhIms; whether it registers depends on the carrier
-- **KernelSU** in the kernel
-- **Tuning:** kernel built with `-O2`, 80 % zram, full clock when apps start, no more endless Wi-Fi signal reports
-- **Google variant** (optional): NikGapps Core 17, Circle to Search on the Bixby key, Google Camera 7.4 (ZGCAM).
-  The apps are not in this repository.
+Compared with plain LineageOS and the trees this port is based on. Numbers were measured on the author's phone.
 
-Known limits: Panfrost is 64-bit only, Play Integrity does not pass, and the desktop mode still has open issues
-(the phone screen can flicker while a monitor is connected).
+### Google build only
+
+| Added | Details |
+|---|---|
+| **Google Camera built in** | ZGCAM 7.4 as a system app, with a settings file made for the Note8 (`/system/etc/gcam/`, load it once in the camera). HDR+ photos, 1080p and 4K video |
+| **Google apps built in** | NikGapps Core 17: Play Store, Play services, contacts and calendar sync |
+| **Circle to Search** | Works natively: hold the navigation handle or the home button. The Google app is built in |
+| **Bixby key** | A short press starts Circle to Search. Can be changed in Settings -> Buttons |
+
+### Camera and video (both builds)
+
+- **Electronic video stabilization** on top of the optical one, up to 1080p at 30 fps. Off in 4K and slow motion
+- **4K video** (3840x2160, 30 fps) with the back camera
+- Camera library fixed: no more freeze after one photo, clips no longer start about 3.5 s late, no crash when the camera is closed abruptly
+- Recordings no longer stall while the phone writes to storage
+- Gallery (Glimpse) opens the photo when its thumbnail is tapped in Google Camera
+- Hardware **VP9** decoding works, with about a third of the processor time of software decoding
+- Correct **video colours** (BT.709, BT.2020, full range). The stock Mali driver draws every video as BT.601
+
+### Graphics (both builds)
+
+- **Panfrost and PanVK as the default driver** for 64-bit apps: OpenGL ES 3.2 and Vulkan from Mesa, adapted to the Mali-G71 and Samsung's kernel.
+  On average 9 to 22 % faster than stock Mali in OpenGL ES and 2 to 3 % in Vulkan, depending on the set of test scenes (drawn off-screen);
+  some single scenes are slower
+- Shaders fixed for Genshin Impact, which crashed at sign-in, and compiled several times faster when they are large
+- Stock Mali stays as the fallback. `panfrost status`, `panfrost gles on|off`, `panfrost vulkan on|off` as root switch between them after a restart.
+  If a start with Panfrost doesn't finish, the next one goes back to Mali
+- Vulkan of the stock Mali driver works for apps as well (it was missing from the image)
+
+### Speed and battery (both builds)
+
+| Change | Before | After |
+|---|---|---|
+| Scrolling: missed frames in one app drawer test | 65-72 | 1-5 |
+| Seven apps started one after the other | 3.90 s | 3.26 s |
+| Processor load when idle with the screen on (endless Wi-Fi signal reports) | 107 % of a core | 32-36 % |
+| Compressed swap (zram) | 2.7 GB | 4.2 GB |
+| Kernel built for speed (`-O2`): finding and opening files | | 11-17 % faster |
+
+### Desktop mode (both builds)
+
+- Desktop with windows on an external monitor over USB-C (DisplayPort)
+- The phone's own screen turns off 15 s after the last touch while the monitor is in use; the power button should wake it
+- The display adapter is now built from source and only sends a new picture to the screen that changed. Meant to stop the phone screen from flickering
+
+### System (both builds)
+
+- **KernelSU** in the kernel (does nothing until its manager app is installed)
+- **VoLTE and VoWiFi** through PhhIms, depending on the carrier
+- App installs from F-Droid and the recent apps screen no longer crash on the 4.4 kernel
+- Kernel panic while decoding media fixed (memory requests without a valid heap)
+
+### Not confirmed yet
+
+- Stabilization while walking and the newest white balance in Google Camera still wait for real test shots
+- Whether the flicker of the phone screen in desktop mode is gone. The phone also loses about 1 % of battery a minute with a monitor connected
+- Play Integrity does not pass
+- Very large games can run out of memory (Zenless Zone Zero needs about 5.3 GB)
+- 32-bit apps always use stock Mali
+- The build without Google apps was last built on 2026-12-20, before most of the changes above
 
 ## Layout
 
