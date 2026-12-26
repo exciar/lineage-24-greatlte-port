@@ -10,6 +10,8 @@ Compared with plain LineageOS and the trees this port is based on. Numbers were 
 
 ### Google build only
 
+Not in the releases, because these apps may not be redistributed. The scripts here build it.
+
 | Added | Details |
 |---|---|
 | **Google Camera built in** | ZGCAM 7.4 as a system app, with a settings file made for the Note8 (`/system/etc/gcam/`, load it once in the camera). HDR+ photos, 1080p and 4K video |
@@ -67,13 +69,13 @@ Compared with plain LineageOS and the trees this port is based on. Numbers were 
 - Play Integrity does not pass
 - Very large games can run out of memory (Zenless Zone Zero needs about 5.3 GB)
 - 32-bit apps always use stock Mali
-- The build without Google apps was last built on 2026-12-20, before most of the changes above
+- The build without Google apps, which is the one in the releases, has not been run on a phone in this version. The author uses the Google build
 
 ## Layout
 
 - `local_manifests/` - extra repositories, on top of the LineageOS 24.0 manifest
 - `patches/<project>/` - `git format-patch` series per project (`/` in the path is `_`)
-- `scripts/` - sync, patch and build helpers. They expect the sources in `~/l24/src` and this repository in `~/l24/port`
+- `scripts/` - sync, patch and build helpers, `scripts/zip/` makes the flashable zip. They expect the sources in `~/l24/src` and this repository in `~/l24/port`
 - `notes/` - how the common tree was ported
 - `tests/camera-fix/` - source of the camera library patch and the stabilizer, with tests
 - `tests/speed/` - what was used to measure scrolling, app starts, idle load and the VP9 decoder
@@ -98,10 +100,20 @@ The Google variant also needs the camera app, see the `.txt` file in `patches/de
 
 ## Flashing
 
-Back up **EFS and CPEFS** first and keep the copy off the phone: they hold the IMEI.
-There is no flashable zip and no separate vendor image. In TWRP, write `system.img` to SYSTEM (it is a sparse image) and
-`boot.img` to BOOT. Coming from another ROM, or changing between the variants with and without Google apps, needs
-**Format Data**, which erases the phone.
+Only for the **SM-N950F** (greatlte), with TWRP. The installer of the zip was tested on a PC with test partitions, not in TWRP yet:
+keep a way back at hand.
+
+1. Back up **EFS and CPEFS** first and keep the copy off the phone: they hold the IMEI.
+2. Copy the zip from the [releases](../../releases) to the phone or a microSD card. Compare its SHA-256.
+3. In TWRP: **Install**, pick the zip, swipe. It checks the phone and the files, writes SYSTEM (vendor is inside) and BOOT, and reads both back.
+4. Coming from another ROM, or changing between the builds with and without Google apps: **Wipe -> Format Data**. This erases the phone.
+   Not needed for an update.
+   For Google apps on the released build, flash a package for Android 17 (ARM64) after the ROM, before the first start. Not tested.
+   MindTheGapps 17.0.0 does not work: the 4.4 kernel can't mount its Play services.
+5. Restart. The first start takes a minute or more.
+
+`scripts/zip/make-zip.py` makes such a zip from the `system.img` and `boot.img` of a build. The normal LineageOS zip does not work here:
+its installer stops on TWRP's 4.4 kernel. The builds are signed with test keys.
 
 ## Credits
 

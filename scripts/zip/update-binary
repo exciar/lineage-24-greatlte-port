@@ -1,0 +1,49 @@
+#!/sbin/sh
+# TWRP installer for the greatlte build. Writes SYSTEM (vendor is inside) and BOOT, nothing else.
+# A shell script, because the updater of Android 17 aborts on TWRP's 4.4 kernel.
+OUT=/proc/self/fd/$2; ZIP=$3; BY=${BY:-/dev/block/platform/11120000.ufs/by-name}; T=${T:-/tmp/greatlte-zip}
+ui() { echo "ui_print $1" >> "$OUT"; echo "ui_print" >> "$OUT"; }
+progress() { echo "set_progress $1" >> "$OUT"; }
+die() { ui " "; ui "! $1"; ui "! $2"; rm -f "$T/info"; exit 1; }
+hash() { sha256sum | cut -d' ' -f1; }
+KEEP="Nothing was changed."
+
+mkdir -p "$T" && unzip -p "$ZIP" info > "$T/info" || die "The zip can't be read." "$KEEP"
+. "$T/info"
+ui "LineageOS 24.0 for the Galaxy Note8"
+ui "$NAME"
+ui " "
+
+dev="$(getprop ro.product.device) $(getprop ro.build.product) $(getprop ro.product.vendor.device)"
+case " $dev " in *" greatlte "*) ;; *) die "This zip is only for greatlte (SM-N950F). This is: $dev" "$KEEP" ;; esac
+for p in SYSTEM BOOT; do [ -e "$BY/$p" ] || die "Partition $p not found." "$KEEP"; done
+[ "$(blockdev --getsize64 "$BY/SYSTEM")" -ge "$SYSTEM_SIZE" ] || die "The SYSTEM partition is too small." "$KEEP"
+[ "$(blockdev --getsize64 "$BY/BOOT")" -ge "$BOOT_SIZE" ] || die "The BOOT partition is too small." "$KEEP"
+
+ui "- Checking the zip"
+[ "$(unzip -p "$ZIP" system.img.gz | hash)" = "$SYSTEM_GZ_SHA" ] || die "system.img.gz is damaged. Download the zip again." "$KEEP"
+[ "$(unzip -p "$ZIP" boot.img | hash)" = "$BOOT_SHA" ] || die "boot.img is damaged. Download the zip again." "$KEEP"
+progress 0.2
+
+for m in /system_root/system /system_root/vendor /system_root /system/vendor /system /vendor; do umount "$m" 2>/dev/null; done
+real=$(readlink -f "$BY/SYSTEM")
+grep -qE "^($real|$BY/SYSTEM) " /proc/mounts && die "SYSTEM is in use. Unmount it in TWRP (Mount) and try again." "$KEEP"
+
+BAD="The phone may not start now. Stay in TWRP and flash again."
+ui "- Writing the system (a few minutes)"
+unzip -p "$ZIP" system.img.gz | gzip -dc | dd of="$BY/SYSTEM" bs=4194304 2>/dev/null
+sync; progress 0.7
+ui "- Writing the kernel"
+unzip -p "$ZIP" boot.img | dd of="$BY/BOOT" bs=1048576 2>/dev/null
+sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+
+ui "- Reading both back"
+[ "$(head -c "$SYSTEM_SIZE" "$BY/SYSTEM" | hash)" = "$SYSTEM_SHA" ] || die "SYSTEM was not written correctly." "$BAD"
+[ "$(head -c "$BOOT_SIZE" "$BY/BOOT" | hash)" = "$BOOT_SHA" ] || die "BOOT was not written correctly." "$BAD"
+progress 1.0
+rm -f "$T/info"
+ui " "
+ui "Done, both partitions are right."
+ui "Coming from another ROM? Wipe > Format Data"
+ui "before the restart. It erases the phone."
+exit 0
