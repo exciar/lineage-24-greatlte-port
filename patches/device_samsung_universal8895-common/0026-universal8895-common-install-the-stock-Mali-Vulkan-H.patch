@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Tue, 22 Dec 2026 09:15:03 +0000
+Subject: [PATCH 26/37] universal8895-common: install the stock Mali Vulkan HAL
+ links
+
+libvulkan loads vulkan.${ro.board.platform}.so (vulkan.exynos5.so) when
+ro.hardware.vulkan is unset, but no such file was in the image, so apps
+got the stub HAL and no Vulkan device. The vendor Android.mk does create
+/vendor/lib{,64}/vulkan.exynos5.so, but as a side effect of a directory
+target. build_image only packs declared files (file_list.txt), so the
+links reach the staging directory and not system.img.
+
+Install /vendor/lib{,64}/hw/vulkan.exynos5.so with install_symlink, like
+the Panfrost links. Both Mali blobs export HMI. They are labeled
+same_process_hal_file and /vendor/${LIB}/hw is in the sphal namespace.
+PanVK (ro.hardware.vulkan=panfrost) still takes precedence.
+
+Pin RenderEngine to skiaglthreaded so SurfaceFlinger stays on GL and
+does not probe the new driver. HWUI already defaults to skiagl.
+---
+ Android.bp       | 17 +++++++++++++++++
+ device-common.mk |  5 +++++
+ system.prop      |  2 ++
+ 3 files changed, 24 insertions(+)
+
+diff --git a/Android.bp b/Android.bp
+index 9515b25..5845f10 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -1,2 +1,19 @@
+ soong_namespace {
+ }
++
++// Stock Mali Vulkan HAL. libvulkan loads vulkan.<ro.board.platform>.so when
++// ro.hardware.vulkan is unset (or its driver fails to load). The links that the vendor
++// Android.mk creates are not declared as installed files, so build_image drops them.
++install_symlink {
++    name: "vulkan.exynos5_mali_32",
++    vendor: true,
++    installed_location: "lib/hw/vulkan.exynos5.so",
++    symlink_target: "../egl/libGLES_mali.so",
++}
++
++install_symlink {
++    name: "vulkan.exynos5_mali_64",
++    vendor: true,
++    installed_location: "lib64/hw/vulkan.exynos5.so",
++    symlink_target: "../egl/libGLES_mali.so",
++}
+diff --git a/device-common.mk b/device-common.mk
+index 6138de1..044cbe8 100644
+--- a/device-common.mk
++++ b/device-common.mk
+@@ -345,6 +345,11 @@ PRODUCT_COPY_FILES += \
+ # Setup dalvik vm configs
+ $(call inherit-product, frameworks/native/build/phone-xhdpi-4096-dalvik-heap.mk)
+ 
++# Stock Mali Vulkan HAL
++PRODUCT_PACKAGES += \
++    vulkan.exynos5_mali_32 \
++    vulkan.exynos5_mali_64
++
+ # Panfrost / PanVK (opt-in, stock Mali by default)
+ $(call inherit-product, $(COMMON_PATH)/panfrost/panfrost.mk)
+ 
+diff --git a/system.prop b/system.prop
+index 6c70606..f84f3fd 100644
+--- a/system.prop
++++ b/system.prop
+@@ -56,6 +56,8 @@ ro.config.max_starting_bg=4
+ ro.config.avoid_gfx_accel=true
+ # ro.hardware.egl is set at early-boot by init.panfrost.rc (mali unless Panfrost GLES is opted in)
+ ro.opengles.version=196610
++# Vulkan is for apps: keep SurfaceFlinger's RenderEngine on GL (HWUI already defaults to skiagl)
++debug.renderengine.backend=skiaglthreaded
+ persist.demo.hdmirotationlock=false
+ 
+ # Android first shipping level

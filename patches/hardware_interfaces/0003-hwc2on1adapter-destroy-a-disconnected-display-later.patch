@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Thu, 24 Dec 2026 21:25:45 +0000
+Subject: [PATCH 3/4] hwc2on1adapter: destroy a disconnected display later
+
+hwc1Hotplug destroyed the external display on the hotplug thread, while
+the client may still be using it: it only learns about the disconnect
+from the callback that follows. Only mark the display as disconnected,
+and destroy it after the primary display is presented the next time. If
+the monitor is connected again before that, start over with the same
+display.
+
+The prebuilt libhwc2on1adapter of the device does the same
+(destroyExternalDisplay). This makes it possible to use the adapter that
+is built from source instead.
+
+Change-Id: I5250e34188e9c7b266e348dc1e0979988198598d
+---
+ .../utils/hwc2on1adapter/HWC2On1Adapter.cpp   | 59 ++++++++++++++++++-
+ .../include/hwc2on1adapter/HWC2On1Adapter.h   | 11 ++++
+ 2 files changed, 67 insertions(+), 3 deletions(-)
+
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+index 6fd18d7..7535698 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+@@ -106,6 +106,7 @@ HWC2On1Adapter::HWC2On1Adapter(hwc_composer_device_1_t* hwc1Device)
+     mStateMutex(),
+     mCallbacks(),
+     mHasPendingInvalidate(false),
++    mExternalDisconnected(false),
+     mPendingVsyncs(),
+     mPendingHotplugs(),
+     mDisplays(),
+@@ -803,6 +804,10 @@ Error HWC2On1Adapter::Display::present(int32_t* outRetireFence) {
+     ALOGV("[%" PRIu64 "] present returning retire fence %d", mId,
+             *outRetireFence);
+ 
++    if (mHwc1Id == HWC_DISPLAY_PRIMARY) {
++        mDevice.destroyDisconnectedDisplay();
++    }
++
+     return Error::None;
+ }
+ 
+@@ -1200,6 +1205,22 @@ void HWC2On1Adapter::Display::populateConfigs(uint32_t width, uint32_t height) {
+     mActiveConfig = config;
+ }
+ 
++void HWC2On1Adapter::Display::reconnect() {
++    std::unique_lock<std::recursive_mutex> lock(mStateMutex);
++
++    // This may be a different monitor, and the client starts over with a
++    // display that is off
++    mChanges.reset();
++    mConfigs.clear();
++    mActiveConfig.reset();
++    mColorModes.clear();
++    mPowerMode = PowerMode::Off;
++    mVsyncEnabled = Vsync::Invalid;
++    mGeometryChanged = true;
++
++    populateConfigs();
++}
++
+ bool HWC2On1Adapter::Display::prepare(bool validating) {
+     std::unique_lock<std::recursive_mutex> lock(mStateMutex);
+ 
+@@ -2601,6 +2622,21 @@ void HWC2On1Adapter::hwc1Vsync(int hwc1DisplayId, int64_t timestamp) {
+     vsync(callbackInfo.data, displayId, timestamp);
+ }
+ 
++void HWC2On1Adapter::destroyDisconnectedDisplay() {
++    std::unique_lock<std::recursive_timed_mutex> lock(mStateMutex);
++
++    if (!mExternalDisconnected) {
++        return;
++    }
++    mExternalDisconnected = false;
++
++    auto external = mHwc1DisplayMap.find(HWC_DISPLAY_EXTERNAL);
++    if (external != mHwc1DisplayMap.end()) {
++        mDisplays.erase(external->second);
++        mHwc1DisplayMap.erase(external);
++    }
++}
++
+ void HWC2On1Adapter::hwc1Hotplug(int hwc1DisplayId, int connected) {
+     ALOGV("Received hwc1Hotplug(%d, %d)", hwc1DisplayId, connected);
+ 
+@@ -2626,6 +2662,17 @@ void HWC2On1Adapter::hwc1Hotplug(int hwc1DisplayId, int connected) {
+         displayId = display->getId();
+         mHwc1DisplayMap[HWC_DISPLAY_EXTERNAL] = displayId;
+         mDisplays.emplace(displayId, std::move(display));
++    } else if (connected != 0 && mExternalDisconnected) {
++        // Connected again before the previous display was destroyed
++        mExternalDisconnected = false;
++        displayId = mHwc1DisplayMap[hwc1DisplayId];
++        auto display = mDisplays[displayId];
++
++        // validate and present lock the display first and then this mutex, so
++        // do not hold it while reconnect locks the display
++        lock.unlock();
++        display->reconnect();
++        lock.lock();
+     } else {
+         if (connected != 0) {
+             ALOGW("hwc1Hotplug: Received connect for previously connected "
+@@ -2633,10 +2680,16 @@ void HWC2On1Adapter::hwc1Hotplug(int hwc1DisplayId, int connected) {
+             return;
+         }
+ 
+-        // Disconnect an existing display
++        if (mExternalDisconnected) {
++            ALOGW("hwc1Hotplug: Received disconnect for unconnected display");
++            return;
++        }
++
++        // Disconnect an existing display. The client only learns about this
++        // below and may be using the display right now, so do not destroy it
++        // before the primary display is presented the next time.
+         displayId = mHwc1DisplayMap[hwc1DisplayId];
+-        mHwc1DisplayMap.erase(HWC_DISPLAY_EXTERNAL);
+-        mDisplays.erase(displayId);
++        mExternalDisconnected = true;
+     }
+ 
+     // If the HWC2-side callback hasn't been registered yet, buffer this until
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h b/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
+index 207dea8..a2f76f9 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
+@@ -261,6 +261,10 @@ private:
+             // Set configs for a virtual display
+             void populateConfigs(uint32_t width, uint32_t height);
+ 
++            // Start over after the display was disconnected and connected
++            // again.
++            void reconnect();
++
+             // validating is false if this display is only prepared because
+             // another display is being validated.
+             bool prepare(bool validating);
+@@ -695,6 +699,9 @@ private:
+     void hwc1Vsync(int hwc1DisplayId, int64_t timestamp);
+     void hwc1Hotplug(int hwc1DisplayId, int connected);
+ 
++    // Destroys the external display if it was disconnected
++    void destroyDisconnectedDisplay();
++
+     // These are set in the constructor and before any asynchronous events are
+     // possible
+ 
+@@ -729,6 +736,10 @@ private:
+     std::unordered_map<HWC2::Callback, CallbackInfo> mCallbacks;
+     bool mHasPendingInvalidate;
+ 
++    // True from the time the external display is disconnected until it is
++    // destroyed
++    bool mExternalDisconnected;
++
+     // There is a small gap between the time the HWC1 module is started and
+     // when the callbacks for vsync and hotplugs are registered by the
+     // HWC2on1Adapter. To prevent losing events they are stored in these arrays

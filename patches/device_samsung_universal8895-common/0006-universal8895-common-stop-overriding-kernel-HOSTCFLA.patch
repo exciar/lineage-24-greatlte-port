@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Wed, 4 Nov 2026 17:51:42 +0100
+Subject: [PATCH 06/37] universal8895-common: stop overriding kernel HOSTCFLAGS
+
+The override dropped Lineage's glibc 2.17 --sysroot from host compiles
+while HOSTLDFLAGS still linked against it, so modpost referenced
+__isoc23_strtoul from the host's newer glibc headers.
+
+
+[hand-ported to the Codeberg universal8895 lineage-23.2 tree: context only]
+---
+ BoardConfigCommon.mk | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index dbe06c2..4494167 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -80,8 +80,9 @@ TARGET_CUSTOM_DTBTOOL := dtbhtoolExynos
+ BOARD_ROOT_EXTRA_FOLDERS += efs cpefs
+ BOARD_USES_FULL_RECOVERY_IMAGE := true
+ BOARD_RAMDISK_USE_XZ := true
++# Don't override HOSTCFLAGS: Lineage's sets the same glibc sysroot that its
++# HOSTLDFLAGS links against (and already passes -fuse-ld=lld there).
+ TARGET_KERNEL_ADDITIONAL_FLAGS := \
+-    HOSTCFLAGS="-fuse-ld=lld -Wno-unused-command-line-argument" \
+     KBUILD_BUILD_USER=$(BUILD_USERNAME) KBUILD_BUILD_HOST=$(BUILD_HOSTNAME)
+ 
+ # Kernel

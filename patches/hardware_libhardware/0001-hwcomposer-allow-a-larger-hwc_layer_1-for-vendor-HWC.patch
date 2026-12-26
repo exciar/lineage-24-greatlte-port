@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Thu, 24 Dec 2026 22:52:14 +0000
+Subject: [PATCH] hwcomposer: allow a larger hwc_layer_1 for vendor HWC1
+ modules
+
+The layers of a display are an array, so the client and the HWC1 module
+have to agree on the size of hwc_layer_1. libexynosdisplay of the Exynos
+8895 was built with 128 instead of 120 bytes on 64-bit. Let clients set
+the size with HWC_LAYER_1_SIZE_LP64.
+
+Change-Id: I01c8d40a24671f9787bd50e55bc59cd65f88705d
+---
+ include_all/hardware/hwcomposer.h | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/include_all/hardware/hwcomposer.h b/include_all/hardware/hwcomposer.h
+index 9eb1aaf..185b3ab 100644
+--- a/include_all/hardware/hwcomposer.h
++++ b/include_all/hardware/hwcomposer.h
+@@ -293,8 +293,14 @@ typedef struct hwc_layer_1 {
+     /*
+      * For 64-bit mode, this struct is 120 bytes (and 8-byte aligned), and needs
+      * to be padded as such to maintain binary compatibility.
++     *
++     * Some vendor HWC1 modules were built with a larger struct. Clients of such
++     * a module have to define HWC_LAYER_1_SIZE_LP64 to the size it uses.
+      */
+-    uint8_t reserved[120 - 112];
++#ifndef HWC_LAYER_1_SIZE_LP64
++#define HWC_LAYER_1_SIZE_LP64 120
++#endif
++    uint8_t reserved[HWC_LAYER_1_SIZE_LP64 - 112];
+ #else
+     /*
+      * For 32-bit mode, this struct is 96 bytes, and needs to be padded as such

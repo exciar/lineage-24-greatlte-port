@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Fri, 18 Dec 2026 12:46:08 +0000
+Subject: [PATCH 21/37] universal8895-common: desktop windowing on external
+ displays
+
+The kernel already drives USB-C DisplayPort alt mode (EXYNOS_MIPI_DISPLAYPORT,
+PHY_EXYNOS_DISPLAYPORT, CCIC_S2MM005 + CCIC_ALTERNATE_MODE). On Android 17
+the desktop session for a connected display needs config_isDesktopModeSupported
+and the freeform window management feature; the release already enables
+enable_desktop_windowing_mode, enable_projected_display_desktop_mode and
+enable_display_content_mode_management. The internal display keeps the phone
+UI (config_canInternalDisplayHostDesktops=false).
+---
+ device-common.mk                                       | 1 +
+ overlay/frameworks/base/core/res/res/values/config.xml | 8 ++++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/device-common.mk b/device-common.mk
+index c7c97a4..6138de1 100644
+--- a/device-common.mk
++++ b/device-common.mk
+@@ -263,6 +263,7 @@ PRODUCT_COPY_FILES += \
+     frameworks/native/data/etc/android.hardware.telephony.ims.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.telephony.ims.xml \
+     frameworks/native/data/etc/android.hardware.touchscreen.multitouch.jazzhand.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml \
+     frameworks/native/data/etc/android.software.ipsec_tunnels.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.ipsec_tunnels.xml \
++    frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
+     frameworks/native/data/etc/android.hardware.usb.accessory.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.accessory.xml \
+     frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml \
+     frameworks/native/data/etc/android.hardware.vr.high_performance.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vr.high_performance.xml \
+diff --git a/overlay/frameworks/base/core/res/res/values/config.xml b/overlay/frameworks/base/core/res/res/values/config.xml
+index 1fc34ce..05e89a3 100644
+--- a/overlay/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/frameworks/base/core/res/res/values/config.xml
+@@ -224,6 +224,14 @@
+     <!-- The device supports freeform window management -->
+     <bool name="config_freeformWindowManagement">true</bool>
+ 
++    <!-- Android 17 desktop windowing on an external display (USB-C DisplayPort alt
++         mode). The phone screen keeps the phone UI; the external display gets
++         desktop windows once "Extend" is chosen in Settings > Connected devices >
++         External display. The developer option stays available as a switch. -->
++    <bool name="config_isDesktopModeSupported">true</bool>
++    <bool name="config_canInternalDisplayHostDesktops">false</bool>
++    <bool name="config_isDesktopModeDevOptionSupported">true</bool>
++
+     <!-- For performance and storage reasons, limit the number of fingerprints per user -->
+     <integer name="config_fingerprintMaxTemplatesPerUser">4</integer>
+ 

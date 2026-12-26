@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 12:01:44 +0000
+Subject: [PATCH 7/7] greatlte: gcam: use the camera's own white balance
+
+Google's is made for the Pixel 4 sensor: 6-9 % too much red, gray turned purple.
+---
+ gcam/Note8-Pixel4.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/gcam/Note8-Pixel4.xml b/gcam/Note8-Pixel4.xml
+index 056bba1..ada3d21 100644
+--- a/gcam/Note8-Pixel4.xml
++++ b/gcam/Note8-Pixel4.xml
+@@ -45,7 +45,7 @@
+     <string name="pref_has_seen_permissions_dialogs">1</string>
+     <string name="pref_zoom_out_command_string">-1</string>
+     <string name="pref_link_first_time_chip_click_ms">0</string>
+-    <string name="pref_googleawb_key">1</string>
++    <string name="pref_googleawb_key">0</string>
+     <string name="key_social_share_opt_in">1</string>
+     <string name="perf_has_run_second_education">1</string>
+     <string name="pref_has_checked_measure_mode">0</string>

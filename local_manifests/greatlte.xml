@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <!-- Galaxy Note8 (SM-N950F, greatlte, Exynos 8895) on LineageOS 24.0 (Android 17).
+         Base: the universal8895 trees on Codeberg (CakesTwix / Yaroslav Zviezda,
+         LineageOS 23.2), forward-ported with the qcom-toolbox dreamlte A17 patches. -->
+    <remote name="codeberg-u8895" fetch="https://codeberg.org/universal8895" />
+
+    <project name="android_device_samsung_universal8895-common" path="device/samsung/universal8895-common" remote="codeberg-u8895" revision="lineage-23.2" />
+    <project name="android_device_samsung_greatlte" path="device/samsung/greatlte" remote="codeberg-u8895" revision="lineage-23.2" />
+    <project name="kernel_samsung_universal8895" path="kernel/samsung/universal8895" remote="codeberg-u8895" revision="lineage-23.2" clone-depth="1" />
+    <project name="proprietary_vendor_samsung" path="vendor/samsung" remote="codeberg-u8895" revision="lineage-23.0" clone-depth="1" />
+
+    <!-- Kernel submodule KernelSU (CONFIG_KSU=y in exynos8895-greatlte_defconfig), pinned to the gitlink.
+         Its recorded remote backslashxx/KernelSU is gone (404); the same commit is still served by hash
+         from the tiann/KernelSU fork network. It is on no branch there, so GitHub may drop it someday. -->
+    <project name="tiann/KernelSU" path="kernel/samsung/universal8895/KernelSU" remote="github" revision="aad0cb47bc6c9def15335dc9813b6a3fdb7032ee" />
+
+    <!-- LineageOS Samsung / Exynos glue on its 24.0 branches (as in the S8 port) -->
+    <project name="LineageOS/android_device_samsung_slsi_sepolicy" path="device/samsung_slsi/sepolicy" remote="github" revision="lineage-24.0" />
+    <project name="LineageOS/android_hardware_samsung" path="hardware/samsung" remote="github" revision="lineage-24.0" />
+
+    <!-- Open-source IMS (VoLTE / VoWiFi): phhusson/ims -> krazey -> acroreiser, as credited in the 2026-08-30 universal8895 release -->
+    <project name="acroreiser/ims" path="packages/apps/PhhIms" remote="github" revision="hammerhead" />
+    <!-- PhhIms submodules, pinned to the commits its tree records (app/jni gitlinks) -->
+    <project name="amikhasenko/rnnoise" path="packages/apps/PhhIms/app/jni/rnnoise" remote="github" revision="f94e734aa504e34100516c7d486cf69fc4174f00" upstream="android-build" />
+    <project name="ewan-xu/AEC3" path="packages/apps/PhhIms/app/jni/webrtc-aec3" remote="github" revision="6b11f0f31cd10f6bf68025ccad771f545d87dbce" />
+    <!-- webrtc-aec3 has its own submodule, base/abseil, pinned to the commit AEC3 records -->
+    <project name="abseil/abseil-cpp" path="packages/apps/PhhIms/app/jni/webrtc-aec3/base/abseil" remote="github" revision="852fc61f31b3d68df58ba6a167dff73fee04558f" upstream="master" />
+</manifest>

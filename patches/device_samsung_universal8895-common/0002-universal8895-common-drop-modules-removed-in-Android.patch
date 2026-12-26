@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Wed, 4 Nov 2026 12:00:41 +0100
+Subject: [PATCH 02/37] universal8895-common: drop modules removed in Android
+ 17
+
+- disable_configstore: the ConfigStore HAL is gone from hardware/interfaces
+- android.frameworks.schedulerservice@1.0: removed; no blob links it
+- power: the pixel-libperfmgr service lives in the
+  hardware/google/pixel/power-libperfmgr namespace;
+  hardware/samsung/aidl/power-libperfmgr no longer exists
+
+
+[hand-ported to the Codeberg universal8895 lineage-23.2 tree: schedulerservice is a prebuilt .so here, so only configstore and the power namespace change]
+---
+ device-common.mk | 6 +-----
+ 1 file changed, 1 insertion(+), 5 deletions(-)
+
+diff --git a/device-common.mk b/device-common.mk
+index e2d4ac5..1efd339 100644
+--- a/device-common.mk
++++ b/device-common.mk
+@@ -112,10 +112,6 @@ PRODUCT_PACKAGES += \
+ PRODUCT_COPY_FILES += \
+     $(COMMON_PATH)/configs/external_camera_config.xml:$(TARGET_COPY_OUT_VENDOR)/etc/external_camera_config.xml
+ 
+-# ConfigStore
+-PRODUCT_PACKAGES += \
+-    disable_configstore
+-
+ # DRM
+ PRODUCT_PACKAGES += \
+     android.hardware.drm@1.0.vendor \
+@@ -349,7 +345,7 @@ PRODUCT_SOONG_NAMESPACES += \
+     hardware/samsung \
+     hardware/google/interfaces \
+     hardware/google/pixel \
+-    hardware/samsung/aidl/power-libperfmgr
++    hardware/google/pixel/power-libperfmgr
+ 
+ # Shims
+ PRODUCT_PACKAGES += \

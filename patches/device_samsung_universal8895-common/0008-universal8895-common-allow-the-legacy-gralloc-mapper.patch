@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Wed, 4 Nov 2026 22:22:01 +0100
+Subject: [PATCH 08/37] universal8895-common: allow the legacy gralloc mapper
+
+Android 17's libui requires IMapper 4+ (require_gralloc4_or_newer) on
+API 36+, so composer@2.1 and surfaceflinger aborted with
+"gralloc-mapper is missing" against this device's mapper@2.0 and the
+display stack crash-looped on a black screen.
+
+
+[hand-ported to the Codeberg universal8895 lineage-23.2 tree: context only]
+---
+ BoardConfigCommon.mk | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 9fe72d5..ee8663c 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -34,6 +34,8 @@ $(call soong_config_set_bool,samsungCameraVars,usage_64bit,true)
+ 
+ # Display
+ TARGET_SCREEN_DENSITY := 480
++# Only a HIDL mapper@2.0 exists; keep libui from requiring gralloc4+
++$(call soong_config_set_bool,libui,legacy_gralloc,true)
+ 
+ # Fingerprint
+ TARGET_SEC_FP_HAS_FINGERPRINT_GESTURES := true

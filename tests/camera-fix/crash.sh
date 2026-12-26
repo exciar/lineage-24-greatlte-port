@@ -1,0 +1,4 @@
+# crash.sh N: leave the camera abruptly (Home, then force-stop) while recording and right after photos; the provider must survive
+G=/data/local/tmp/gv; P=com.samsung.android.scan3d; C=android.hardware.camera.provider-service_32.samsung; a=$(pidof $C); logcat -b crash -c; touch $G/l0
+for i in $(seq $1); do am force-stop $P; sleep 1; am start -n $P/com.android.camera.CameraLauncher >/dev/null; sleep 4; input keyevent KEYCODE_VOLUME_UP; sleep 1.5; sh $G/tapn.sh 'Switch to Video Camera' >/dev/null; sleep 1.5; input keyevent KEYCODE_VOLUME_UP; sleep 2; [ $((i%2)) = 0 ] && input keyevent KEYCODE_HOME; am force-stop $P; sleep 1; done
+echo "provider before $a after $(pidof $C)"; logcat -b crash -d | grep -E "Cmdline|signal|#0[0-3]" | head; ls -la --time-style=+%T $(find /sdcard/DCIM/Camera -newer $G/l0 -type f) | cut -c25-120

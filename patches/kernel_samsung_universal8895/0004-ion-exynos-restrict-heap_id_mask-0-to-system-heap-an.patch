@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 04:54:50 +0000
+Subject: [PATCH 4/4] ion: exynos: restrict heap_id_mask ~0 to system heap and
+ fix lock leak
+
+Codec2 (C2AllocatorIon) defaults to heap_id_mask ~0 when allocating linear
+buffers. On Exynos 8895 that matches secure/HPA heaps and panics the
+kernel on the first allocation (system_server SoundPool during boot).
+
+Map heap_id_mask == ~0U to EXYNOS_ION_HEAP_SYSTEM_MASK in
+ion_parse_heap_id() so any caller asking for 'any heap' gets the system
+heap instead of a secure/HPA heap.
+
+Also release dev->lock in __ion_alloc() on the heap_id_mask == 0 error
+return.
+---
+ drivers/staging/android/ion/exynos/exynos_ion.c | 9 +++++++++
+ drivers/staging/android/ion/ion.c               | 4 +++-
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/staging/android/ion/exynos/exynos_ion.c b/drivers/staging/android/ion/exynos/exynos_ion.c
+index b7c9c7f5..16135ba6 100644
+--- a/drivers/staging/android/ion/exynos/exynos_ion.c
++++ b/drivers/staging/android/ion/exynos/exynos_ion.c
+@@ -324,6 +324,15 @@ unsigned int ion_parse_heap_id(unsigned int heap_id_mask, unsigned int flags)
+ 	pr_debug("%s: heap_id_mask=%#x, flags=%#x\n",
+ 			__func__, heap_id_mask, flags);
+ 
++	/*
++	 * Callers such as Codec2 default to heap_id_mask == ~0 ("any heap").
++	 * On Exynos 8895 that matches secure/HPA heaps (crypto, vfw, vstream,
++	 * etc.), causing a kernel panic on the first allocation. Restrict ~0
++	 * to the system heap.
++	 */
++	if (heap_id_mask == ~0U)
++		return EXYNOS_ION_HEAP_SYSTEM_MASK;
++
+ 	if (heap_id_mask != EXYNOS_ION_HEAP_EXYNOS_CONTIG_MASK)
+ 		return heap_id_mask;
+ 
+diff --git a/drivers/staging/android/ion/ion.c b/drivers/staging/android/ion/ion.c
+index 725fb3e9..f13436a7 100644
+--- a/drivers/staging/android/ion/ion.c
++++ b/drivers/staging/android/ion/ion.c
+@@ -862,8 +862,10 @@ static struct ion_handle *__ion_alloc(struct ion_client *client, size_t len,
+ 
+ 	down_read(&dev->lock);
+ 	heap_id_mask = ion_parse_heap_id(heap_id_mask, flags);
+-	if (heap_id_mask == 0)
++	if (heap_id_mask == 0) {
++		up_read(&dev->lock);
+ 		return ERR_PTR(-EINVAL);
++	}
+ 
+ 	plist_for_each_entry(heap, &dev->heaps, node) {
+ 		/* if the caller didn't specify this heap id */

@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Thu, 24 Dec 2026 21:38:18 +0000
+Subject: [PATCH 33/37] universal8895-common: build libhwc2on1adapter from
+ source
+
+The adapter needs a fix for sending the frames of one display to all of them (screen flicker with an external monitor), so use the one from hardware/interfaces instead of the prebuilt.
+---
+ device-common.mk      | 1 +
+ proprietary-files.txt | 2 --
+ 2 files changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/device-common.mk b/device-common.mk
+index a2a2676..3c0b8f7 100644
+--- a/device-common.mk
++++ b/device-common.mk
+@@ -142,6 +142,7 @@ PRODUCT_PACKAGES += \
+     android.hardware.graphics.allocator@2.0-impl \
+     android.hardware.graphics.allocator@2.0-service \
+     android.hardware.graphics.composer@2.1-service \
++    libhwc2on1adapter \
+     android.hardware.graphics.mapper@2.0-impl \
+     libion \
+     libutilscallstack
+diff --git a/proprietary-files.txt b/proprietary-files.txt
+index c5d5d83..3747d65 100644
+--- a/proprietary-files.txt
++++ b/proprietary-files.txt
+@@ -119,7 +119,6 @@ vendor/lib/libcsc.so
+ vendor/lib/libexynosdisplay.so
+ vendor/lib/libexynosutils.so
+ vendor/lib/libexynosv4l2.so
+-vendor/lib/libhwc2on1adapter.so
+ vendor/lib/libhwc2onfbadapter.so
+ vendor/lib/libion_exynos.so
+ vendor/lib/libmpp.so
+@@ -131,7 +130,6 @@ vendor/lib64/libcsc.so
+ vendor/lib64/libexynosdisplay.so|4d8b1877d2f0df185a10af996cc5e0bc1b663aa1
+ vendor/lib64/libexynosutils.so
+ vendor/lib64/libexynosv4l2.so
+-vendor/lib64/libhwc2on1adapter.so
+ vendor/lib64/libhwc2onfbadapter.so
+ vendor/lib64/libion_exynos.so
+ vendor/lib64/libmpp.so

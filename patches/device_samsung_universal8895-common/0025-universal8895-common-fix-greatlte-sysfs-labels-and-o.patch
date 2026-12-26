@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 04:55:39 +0000
+Subject: [PATCH 25/37] universal8895-common: fix greatlte sysfs labels and
+ observed SELinux denials
+
+Add greatlte's i2c-16/i2c-14 charger, otg, fuelgauge and mfc-charger
+sysfs paths to genfs_contexts alongside S8's i2c-13/i2c-11 paths so
+hal_health_default can read their types.
+
+Grant nfc and hal_nfc_default access to nfc_vendor_data_file, which is
+the label file_contexts assigns to /data/vendor/nfc.
+
+Allow kernel to write /efs/FactoryApp/gyro_cal_data
+(sensor_factoryapp_efs_file).
+
+Allow vendor_init the observed early-boot operations: relabel tmpfs
+/metadata, create /data/log and /data/snap, add /cache/poc, setattr on
+system_data_file dirs (/data/misc/lpnet, /data/hostapd, /data/bio),
+read radio_prop (gsm.sim.state, gsm.network.type), and create the
+/mnt/vendor/efs symlink.
+
+Allow EFS consumers (rild, secril_config_svc, tee, cbd, macloader,
+hal_gnss_default, hal_bluetooth_default, hal_keymaster_default,
+hal_samsung_spen_default) to follow the /mnt/vendor/efs symlink.
+---
+ sepolicy/vendor/cbd.te                      |  3 +++
+ sepolicy/vendor/genfs_contexts              |  5 +++++
+ sepolicy/vendor/hal_bluetooth_default.te    |  3 +++
+ sepolicy/vendor/hal_gnss_default.te         |  3 +++
+ sepolicy/vendor/hal_keymaster_default.te    |  2 ++
+ sepolicy/vendor/hal_nfc_default.te          |  2 ++
+ sepolicy/vendor/hal_samsung_spen_default.te |  2 ++
+ sepolicy/vendor/kernel.te                   |  2 +-
+ sepolicy/vendor/macloader.te                |  3 +++
+ sepolicy/vendor/nfc.te                      |  4 ++++
+ sepolicy/vendor/rild.te                     |  3 +++
+ sepolicy/vendor/secril_config_svc.te        |  3 +++
+ sepolicy/vendor/tee.te                      |  3 +++
+ sepolicy/vendor/vendor_init.te              | 13 ++++++++++---
+ 14 files changed, 47 insertions(+), 4 deletions(-)
+ create mode 100644 sepolicy/vendor/hal_keymaster_default.te
+ create mode 100644 sepolicy/vendor/hal_samsung_spen_default.te
+
+diff --git a/sepolicy/vendor/cbd.te b/sepolicy/vendor/cbd.te
+index f1e3d01..f7450ef 100644
+--- a/sepolicy/vendor/cbd.te
++++ b/sepolicy/vendor/cbd.te
+@@ -1,2 +1,5 @@
+ allow cbd factoryprop_efs_file:file r_file_perms;
+ allow cbd sysfs_info:file r_file_perms;
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow cbd mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/genfs_contexts b/sepolicy/vendor/genfs_contexts
+index 3de6f11..5410d6f 100644
+--- a/sepolicy/vendor/genfs_contexts
++++ b/sepolicy/vendor/genfs_contexts
+@@ -39,6 +39,11 @@ genfscon sysfs /devices/platform/10970000.hsi2c/i2c-13/13-0066/max77865-charger/
+ genfscon sysfs /devices/platform/10970000.hsi2c/i2c-13/13-0066/max77865-charger/power_supply/otg/type u:object_r:sysfs_batteryinfo_charger_writable:s0
+ genfscon sysfs /devices/platform/10970000.hsi2c/i2c-13/13-0066/max77865-fuelgauge/power_supply/max77865-fuelgauge/type u:object_r:sysfs_batteryinfo_charger_writable:s0
+ genfscon sysfs /devices/platform/10940000.hsi2c/i2c-11/11-003b/power_supply/mfc-charger u:object_r:sysfs_batteryinfo_charger_writable:s0
++genfscon sysfs /devices/platform/10970000.hsi2c/i2c-16/16-0066/max77865-charger/power_supply/max77865-charger/type u:object_r:sysfs_batteryinfo_charger_writable:s0
++genfscon sysfs /devices/platform/10970000.hsi2c/i2c-16/16-0066/max77865-charger/power_supply/max77865-charger/chip_id u:object_r:sysfs_batteryinfo_charger_writable:s0
++genfscon sysfs /devices/platform/10970000.hsi2c/i2c-16/16-0066/max77865-charger/power_supply/otg/type u:object_r:sysfs_batteryinfo_charger_writable:s0
++genfscon sysfs /devices/platform/10970000.hsi2c/i2c-16/16-0066/max77865-fuelgauge/power_supply/max77865-fuelgauge/type u:object_r:sysfs_batteryinfo_charger_writable:s0
++genfscon sysfs /devices/platform/10940000.hsi2c/i2c-14/14-003b/power_supply/mfc-charger u:object_r:sysfs_batteryinfo_charger_writable:s0
+ genfscon sysfs /devices/platform/12ca0000.fimc_is_sensor/video4linux              u:object_r:sysfs_v4l_fimc:s0
+ genfscon sysfs /devices/platform/12cb0000.fimc_is_sensor/video4linux              u:object_r:sysfs_v4l_fimc:s0
+ genfscon sysfs /devices/platform/12cc0000.fimc_is_sensor/video4linux              u:object_r:sysfs_v4l_fimc:s0
+diff --git a/sepolicy/vendor/hal_bluetooth_default.te b/sepolicy/vendor/hal_bluetooth_default.te
+index 30c2bb7..7fe5ca2 100644
+--- a/sepolicy/vendor/hal_bluetooth_default.te
++++ b/sepolicy/vendor/hal_bluetooth_default.te
+@@ -1 +1,4 @@
+ allow hal_bluetooth_default vendor_firmware_file:dir r_dir_perms;
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow hal_bluetooth_default mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/hal_gnss_default.te b/sepolicy/vendor/hal_gnss_default.te
+index c78bb6e..2c9240c 100644
+--- a/sepolicy/vendor/hal_gnss_default.te
++++ b/sepolicy/vendor/hal_gnss_default.te
+@@ -14,3 +14,6 @@ allow hal_gnss_default vndbinder_device:chr_file rw_file_perms;
+ 
+ # Connect to socket
+ allow hal_gnss_default gpsd:unix_stream_socket connectto;
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow hal_gnss_default mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/hal_keymaster_default.te b/sepolicy/vendor/hal_keymaster_default.te
+new file mode 100644
+index 0000000..03de3f9
+--- /dev/null
++++ b/sepolicy/vendor/hal_keymaster_default.te
+@@ -0,0 +1,2 @@
++# Follow /mnt/vendor/efs -> /efs symlink
++allow hal_keymaster_default mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/hal_nfc_default.te b/sepolicy/vendor/hal_nfc_default.te
+index 433b51a..e4f8071 100644
+--- a/sepolicy/vendor/hal_nfc_default.te
++++ b/sepolicy/vendor/hal_nfc_default.te
+@@ -11,3 +11,5 @@ set_prop(hal_nfc_default, vendor_nfc_prop)
+ 
+ # /data/vendor/nfc
+ allow hal_nfc_default vendor_nfc_vendor_data_file:dir { create_dir_perms create_file_perms search };
++allow hal_nfc_default nfc_vendor_data_file:dir create_dir_perms;
++allow hal_nfc_default nfc_vendor_data_file:file create_file_perms;
+diff --git a/sepolicy/vendor/hal_samsung_spen_default.te b/sepolicy/vendor/hal_samsung_spen_default.te
+new file mode 100644
+index 0000000..e4eb488
+--- /dev/null
++++ b/sepolicy/vendor/hal_samsung_spen_default.te
+@@ -0,0 +1,2 @@
++# Follow /mnt/vendor/efs -> /efs symlink
++allow hal_samsung_spen_default mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/kernel.te b/sepolicy/vendor/kernel.te
+index 694f404..c3f4aac 100644
+--- a/sepolicy/vendor/kernel.te
++++ b/sepolicy/vendor/kernel.te
+@@ -1,6 +1,6 @@
+ allow kernel app_efs_file:dir search;
+ allow kernel app_efs_file:file open;
+-allow kernel sensor_factoryapp_efs_file:file open;
++allow kernel sensor_factoryapp_efs_file:file { open write };
+ allow kernel efs_file:dir search;
+ 
+ allow kernel device:chr_file { getattr setattr unlink create };
+diff --git a/sepolicy/vendor/macloader.te b/sepolicy/vendor/macloader.te
+index 9b5f5af..b1014bc 100644
+--- a/sepolicy/vendor/macloader.te
++++ b/sepolicy/vendor/macloader.te
+@@ -1 +1,4 @@
+ allow macloader sysfs_virtual:dir search;
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow macloader mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/nfc.te b/sepolicy/vendor/nfc.te
+index b79f4f1..6d5b531 100644
+--- a/sepolicy/vendor/nfc.te
++++ b/sepolicy/vendor/nfc.te
+@@ -1,3 +1,7 @@
+ allow nfc sec_efs_file:dir search;
+ allow nfc vendor_nfc_vendor_data_file:dir rw_dir_perms;
+ allow nfc vendor_nfc_vendor_data_file:file create_file_perms;
++
++# file_contexts labels /data/vendor/nfc as nfc_vendor_data_file
++allow nfc nfc_vendor_data_file:dir rw_dir_perms;
++allow nfc nfc_vendor_data_file:file create_file_perms;
+diff --git a/sepolicy/vendor/rild.te b/sepolicy/vendor/rild.te
+index bbbd87a..d093628 100644
+--- a/sepolicy/vendor/rild.te
++++ b/sepolicy/vendor/rild.te
+@@ -43,3 +43,6 @@ allow rild radio_device:chr_file { ioctl read write open getattr };
+ 
+ #ESAR
+ allow rild default_prop:file { open getattr read };
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow rild mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/secril_config_svc.te b/sepolicy/vendor/secril_config_svc.te
+index e6ab13d..f310b1d 100644
+--- a/sepolicy/vendor/secril_config_svc.te
++++ b/sepolicy/vendor/secril_config_svc.te
+@@ -20,3 +20,6 @@ set_prop(secril_config_svc, vendor_radio_prop)
+ 
+ allow secril_config_svc factoryprop_efs_file:file { read open getattr };
+ allow secril_config_svc efs_file:dir search;
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow secril_config_svc mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/tee.te b/sepolicy/vendor/tee.te
+index fb303bb..33ef09a 100644
+--- a/sepolicy/vendor/tee.te
++++ b/sepolicy/vendor/tee.te
+@@ -11,3 +11,6 @@ dontaudit tee system_prop:property_service set;
+ # Stock mcDriverDaemon also keeps trustlet data in /data/misc/mcRegistry
+ allow tee mobicore_data_file:dir create_dir_perms;
+ allow tee mobicore_data_file:file create_file_perms;
++
++# Follow /mnt/vendor/efs -> /efs symlink
++allow tee mnt_vendor_file:lnk_file r_file_perms;
+diff --git a/sepolicy/vendor/vendor_init.te b/sepolicy/vendor/vendor_init.te
+index 9b93535..e047a41 100644
+--- a/sepolicy/vendor/vendor_init.te
++++ b/sepolicy/vendor/vendor_init.te
+@@ -5,13 +5,18 @@ allow vendor_init {
+      nfc_data_file
+      wifi_data_file
+      log_data_file
++     snap_data_file
+      cache_file
+ }:dir { getattr setattr };
+ 
+ set_prop(vendor_init, vendor_power_prop)
+ get_prop(vendor_init, tee_prop)
+ get_prop(vendor_init, vendor_radio_prop)
+-allow vendor_init tmpfs:dir create_dir_perms;
++get_prop(vendor_init, radio_prop)
++allow vendor_init tmpfs:dir { create_dir_perms relabelfrom };
++allow vendor_init metadata_file:dir relabelto;
++allow vendor_init mnt_vendor_file:dir { search write add_name };
++allow vendor_init mnt_vendor_file:lnk_file { create getattr read };
+ allow vendor_init proc_swapiness:file w_file_perms;
+ allow vendor_init {
+      camera_data_file
+@@ -19,6 +24,8 @@ allow vendor_init {
+      mobicore_data_file
+      mobicore_vendor_data_file
+ }:dir create_dir_perms;
+-allow vendor_init system_data_file:dir { write add_name create };
+-allow vendor_init cache_file:dir write;
++allow vendor_init log_data_file:dir create;
++allow vendor_init snap_data_file:dir create;
++allow vendor_init system_data_file:dir { write add_name create setattr };
++allow vendor_init cache_file:dir { write add_name };
+ 

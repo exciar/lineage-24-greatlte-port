@@ -1,0 +1,7 @@
+# Never publish these
+*.img
+*.img.xz
+*.tar.xz
+*.apk
+*.zip
+phone-backup/

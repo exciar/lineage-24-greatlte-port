@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 13:09:03 +0000
+Subject: [PATCH 2/2] ACodec: do not send codec specific data to the VP9
+ decoder of Exynos 8895
+
+It takes the VP9 feature data of WebM files for a broken picture and stops, so
+every such video ended up in the software decoder or failed.
+
+Change-Id: I2a5f50de39798473a29b2d6a3aab9791a5e1eab0
+---
+ media/libstagefright/ACodec.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/media/libstagefright/ACodec.cpp b/media/libstagefright/ACodec.cpp
+index babbff7..8200398 100644
+--- a/media/libstagefright/ACodec.cpp
++++ b/media/libstagefright/ACodec.cpp
+@@ -3730,7 +3730,9 @@ status_t ACodec::setupVideoDecoder(
+         status_t err = mOMXNode->getParameter(
+                 OMX_IndexParamVideoProfileLevelQuerySupported,
+                 &params, sizeof(params));
+-        mIsLegacyVP9Decoder = err != OK;
++        // The one of the Exynos 8895 lists its profiles, but takes the codec specific data of
++        // WebM files for a broken picture and stops.
++        mIsLegacyVP9Decoder = err != OK || mComponentName.startsWith("OMX.Exynos.vp9.dec");
+     }
+ 
+     err = setVideoPortFormatType(

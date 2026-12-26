@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Thu, 24 Dec 2026 22:52:14 +0000
+Subject: [PATCH 4/4] hwc2on1adapter: use the hwc_layer_1 size of
+ libexynosdisplay
+
+With the default size of 120 bytes, libexynosdisplay reads all layers but
+the first at the wrong place and crashes in the first set.
+
+Change-Id: Id0848ad88e45d6a6c7d08df19f7d9562dbb75d9a
+---
+ graphics/composer/2.1/utils/hwc2on1adapter/Android.bp        | 3 +++
+ .../composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp     | 5 +++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/Android.bp b/graphics/composer/2.1/utils/hwc2on1adapter/Android.bp
+index fd00297..afaf774 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/Android.bp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/Android.bp
+@@ -29,6 +29,9 @@ cc_library_shared {
+     cflags: [
+         "-Wall",
+         "-Werror",
++        // libexynosdisplay of the Exynos 8895 uses 128 instead of 120 bytes for
++        // each hwc_layer_1 in the array of a display
++        "-DHWC_LAYER_1_SIZE_LP64=128",
+     ],
+     cppflags: [
+         "-Wextra",
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+index 7535698..6223fa8 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+@@ -55,6 +55,11 @@ using namespace HWC2;
+ 
+ static constexpr Attribute ColorMode = static_cast<Attribute>(6);
+ 
++#ifdef __LP64__
++static_assert(sizeof(hwc_layer_1_t) == HWC_LAYER_1_SIZE_LP64,
++        "hwc_layer_1_t does not have the size of the HWC1 module");
++#endif
++
+ namespace android {
+ 
+ class HWC2On1Adapter::Callbacks : public hwc_procs_t {

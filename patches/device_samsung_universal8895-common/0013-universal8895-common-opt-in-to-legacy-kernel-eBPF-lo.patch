@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Wed, 4 Nov 2026 21:12:20 +0100
+Subject: [PATCH 13/37] universal8895-common: opt in to legacy-kernel eBPF
+ loading
+
+---
+ system.prop | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/system.prop b/system.prop
+index 705c00c..4726407 100644
+--- a/system.prop
++++ b/system.prop
+@@ -64,3 +64,6 @@ ro.soc.model=Exynos 8895
+ ro.zram.mark_idle_delay_mins=60
+ ro.zram.first_wb_delay_mins=1440
+ ro.zram.periodic_wb_delay_hours=24
++
++# Legacy 4.4 kernel with eBPF backports: let NetBpfLoad/netd run
++ro.bpf.allow_legacy_kernel=true

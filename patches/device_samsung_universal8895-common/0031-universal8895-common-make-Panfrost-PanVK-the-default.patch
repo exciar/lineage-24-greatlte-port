@@ -1,0 +1,200 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Wed, 23 Dec 2026 23:04:45 +0000
+Subject: [PATCH 31/37] universal8895-common: make Panfrost / PanVK the default
+
+v1.5 runs on the phone without the dots of v1.4, is level with stock Mali or
+faster in the benchmarks and offers Vulkan 1.4 instead of 1.0. Turn it on for
+GLES and Vulkan with build properties. Stock Mali stays in the image, for 32-bit
+apps, for "panfrost off" and as the fallback when a boot does not complete.
+
+Add "panfrost on", which turns both on again.
+---
+ device-common.mk              |  2 +-
+ panfrost/Android.bp           |  2 +-
+ panfrost/README.md            | 20 +++++++++++---------
+ panfrost/init.panfrost.rc     |  9 +++++----
+ panfrost/panfrost.mk          |  9 ++++++++-
+ panfrost/panfrost.sh          |  5 +++--
+ panfrost/source/VALIDATION.md |  9 ++++++++-
+ system.prop                   |  2 +-
+ 8 files changed, 38 insertions(+), 20 deletions(-)
+
+diff --git a/device-common.mk b/device-common.mk
+index 044cbe8..a2a2676 100644
+--- a/device-common.mk
++++ b/device-common.mk
+@@ -350,7 +350,7 @@ PRODUCT_PACKAGES += \
+     vulkan.exynos5_mali_32 \
+     vulkan.exynos5_mali_64
+ 
+-# Panfrost / PanVK (opt-in, stock Mali by default)
++# Panfrost / PanVK (default, stock Mali as the fallback)
+ $(call inherit-product, $(COMMON_PATH)/panfrost/panfrost.mk)
+ 
+ # Soong namespaces
+diff --git a/panfrost/Android.bp b/panfrost/Android.bp
+index 2372159..5d5decd 100644
+--- a/panfrost/Android.bp
++++ b/panfrost/Android.bp
+@@ -1,4 +1,4 @@
+-// Opt-in open-source Mesa (Panfrost GLES / PanVK) for the Mali-G71 MP20.
++// Open-source Mesa (Panfrost GLES / PanVK) for the Mali-G71 MP20.
+ // The libraries are 64-bit only. A 32-bit process that sees the same
+ // ro.hardware.egl / ro.hardware.vulkan values gets stock Mali through these
+ // links, exactly as the v0.9.5 module did.
+diff --git a/panfrost/README.md b/panfrost/README.md
+index 0d225e6..9065844 100644
+--- a/panfrost/README.md
++++ b/panfrost/README.md
+@@ -1,29 +1,31 @@
+-# Panfrost / PanVK (opt-in)
++# Panfrost / PanVK (default driver)
+ 
+ Open-source Mesa userspace drivers for the Mali-G71 MP20 on the stock `mali_kbase`
+ (r16p0) kernel driver, from the Exynos 8895 driver rewrite, build v1.5 (Mesa branch
+ `exynos8895-v1.0-overlap`, `c53bbf5`). No kernel change is needed.
+ 
+-**Stock Mali is the default.** As root (`adb root` on this userdebug build):
++**On by default for 64-bit apps and the system UI**, set by the build properties in `panfrost.mk`.
++As root (`adb root` on this userdebug build):
+ 
+-    panfrost vulkan on     # PanVK 1.3 for 64-bit Vulkan apps (the validated mode)
+-    panfrost gles on       # Panfrost GLES 3.2 for 64-bit apps (less tested)
+-    panfrost off
++    panfrost off           # stock Mali for both
++    panfrost on            # Panfrost for both
++    panfrost vulkan on|off # PanVK only
++    panfrost gles on|off   # Panfrost GLES 3.2 only
+     panfrost status
+ 
+ then reboot. 32-bit apps always use Mali. With PanVK on, SurfaceFlinger and HWUI
+-are kept on GL (Mali).
++are kept on GL. A choice made with this command is stored in `/data` and survives an update.
+ 
+ Speed of v1.4, which is that of v1.5 too, against stock Mali on the Note8 (off-screen, 2026-12-24, mean frame time):
+ GLES 1.22x over 11 scenes (0.95x to 1.36x, and 3.7x with many plain draw calls), Vulkan 1.02x
+ over 14 scenes (0.90x to 1.15x). Only draws which reuse the vertices of a big index buffer are
+ slower. Draws with tessellation shaders were 1.3 to 5 times slower than Mali in v1.3, as the CPU
+ waits for the GPU at each of them, and nothing changed there. Compiling a shader for the first
+-time takes up to 1.5 times as long as with v1.3. Mali stays the default until Panfrost was tested
+-on the screen.
++time takes up to 1.5 times as long as with v1.3.
+ 
+ If a boot with Panfrost does not complete, force a restart (Power + Volume down):
+-the next boot turns both APIs off (`state=failed`) and uses Mali.
++the next boot turns both APIs off (`state=failed`) and uses Mali. That is also what happens when
++the phone is switched off in the middle of a boot. `panfrost on` and a restart bring it back.
+ 
+ If something renders wrong, `setprop debug.mesa.pan.kbase.serialize 1` runs all GPU work
+ in strict order and `setprop debug.mesa.pan.kbase.native.fences 0` waits for fences on the
+diff --git a/panfrost/init.panfrost.rc b/panfrost/init.panfrost.rc
+index abcf97c..70accfd 100644
+--- a/panfrost/init.panfrost.rc
++++ b/panfrost/init.panfrost.rc
+@@ -1,9 +1,10 @@
+-# Opt-in open-source Mesa (Panfrost GLES / PanVK), Exynos 8895 driver rewrite v1.5.
+-# Stock Mali is the default. Switch with the `panfrost` command as root.
++# Open-source Mesa (Panfrost GLES / PanVK), Exynos 8895 driver rewrite v1.5.
++# On by default (build properties in panfrost.mk), stock Mali is the fallback.
++# Switch with the `panfrost` command as root.
+ #
+ #   persist.vendor.panfrost.gles    1 = Panfrost for 64-bit GLES
+ #   persist.vendor.panfrost.vulkan  1 = PanVK for 64-bit Vulkan
+-#   persist.vendor.panfrost.state   armed (set by `panfrost ... on`) -> trying (this boot
++#   persist.vendor.panfrost.state   armed (new install or `panfrost ... on`) -> trying (this boot
+ #                                   uses Panfrost) -> ok (boot completed) ; failed = reverted
+ #
+ # Auto-revert: a Panfrost boot sets "trying". If it never reaches boot_completed, the
+@@ -49,7 +50,7 @@ on early-boot && property:persist.vendor.panfrost.state=ok && property:persist.v
+     setprop debug.hwui.renderer skiagl
+     setprop persist.vendor.panfrost.state trying
+ 
+-# Stock default. Must stay after the opt-in actions; it is a no-op (ro already set) when
++# Stock Mali otherwise. Must stay after the Panfrost actions; it is a no-op (ro already set) when
+ # Panfrost GLES was chosen. Vulkan needs no default: with ro.hardware.vulkan unset the
+ # loader falls back to ro.board.platform, i.e. vulkan.exynos5.so -> Mali.
+ on early-boot
+diff --git a/panfrost/panfrost.mk b/panfrost/panfrost.mk
+index 7864b9a..030cfe0 100644
+--- a/panfrost/panfrost.mk
++++ b/panfrost/panfrost.mk
+@@ -1,4 +1,4 @@
+-# Opt-in Panfrost / PanVK (Exynos 8895 driver rewrite v1.5). Stock Mali stays the default.
++# Panfrost / PanVK (Exynos 8895 driver rewrite v1.5), the default for 64-bit apps. Stock Mali is the fallback.
+ PANFROST_PATH := device/samsung/universal8895-common/panfrost
+ 
+ PRODUCT_SOONG_NAMESPACES += $(PANFROST_PATH)
+@@ -16,3 +16,10 @@ PRODUCT_PACKAGES += \
+     panfrost \
+     panfrost_libGLES_openglesR_32 \
+     panfrost_vulkan_panfrost_32
++
++# On by default. These are only the initial values: what `panfrost ... on|off` or the boot
++# fail-safe in init.panfrost.rc stores in /data/property replaces them.
++PRODUCT_SYSTEM_PROPERTIES += \
++    persist.vendor.panfrost.gles=1 \
++    persist.vendor.panfrost.vulkan=1 \
++    persist.vendor.panfrost.state=armed
+diff --git a/panfrost/panfrost.sh b/panfrost/panfrost.sh
+index c977c12..1ba6ed0 100644
+--- a/panfrost/panfrost.sh
++++ b/panfrost/panfrost.sh
+@@ -4,7 +4,7 @@
+ #   panfrost status
+ #   panfrost vulkan on|off
+ #   panfrost gles on|off
+-#   panfrost off            (both off)
++#   panfrost on|off         (both)
+ P=persist.vendor.panfrost
+ status() {
+   echo "requested: gles=$(getprop $P.gles) vulkan=$(getprop $P.vulkan) state=$(getprop $P.state)"
+@@ -18,9 +18,10 @@ case "$1 $2" in
+   "vulkan off") setprop $P.vulkan 0 ;;
+   "gles on")    setprop $P.gles 1;   setprop $P.state armed ;;
+   "gles off")   setprop $P.gles 0 ;;
++  "on "*)       setprop $P.gles 1;   setprop $P.vulkan 1; setprop $P.state armed ;;
+   "off "*)      setprop $P.gles 0;   setprop $P.vulkan 0 ;;
+   "status "*|" ") status; exit 0 ;;
+-  *) echo "usage: panfrost status | vulkan on|off | gles on|off | off"; exit 1 ;;
++  *) echo "usage: panfrost status | vulkan on|off | gles on|off | on | off"; exit 1 ;;
+ esac
+ status
+ echo "reboot to apply"
+diff --git a/panfrost/source/VALIDATION.md b/panfrost/source/VALIDATION.md
+index 22521b6..ccac02c 100644
+--- a/panfrost/source/VALIDATION.md
++++ b/panfrost/source/VALIDATION.md
+@@ -1,3 +1,10 @@
++# Exynos 8895 v1.5 on the phone, 2026-12-24
++
++The ROM ran with Panfrost for GLES and Vulkan. Lock screen, quick settings and home screen have no
++dots (v1.4: 36471 on the lock screen), no crash and no GPU fault. 3DMark Wild Life (Vulkan) runs to
++the end, 1380 points, no visible errors; stock Mali cannot run it, as it only offers Vulkan 1.0. Not
++covered: real games, camera and video playback, long use, conformance suites.
++
+ # Exynos 8895 v1.4 validation, 2026-12-24
+ 
+ New: faster code from the shader compiler, expressions of uniforms calculated on the CPU, and more
+@@ -145,7 +152,7 @@ offset overlap with other varying loads, which gives random results on this GPU.
+   picture with v1.4, all pictures equal with v1.5. `librenderengine_test`: 261 passed, 9 skipped, 0 failed.
+ - `drawtest_vk` with W in the fragment shader: 26 of 48 cells unstable with v1.4, 0 with v1.5.
+ - All checks of v1.4 were repeated with the same results, no GPU faults, and the speed did not change.
+-- Not tested on the screen yet.
++- Tested on the screen since, see above.
+ 
+ ## Implemented
+ 
+diff --git a/system.prop b/system.prop
+index f84f3fd..a7c8253 100644
+--- a/system.prop
++++ b/system.prop
+@@ -54,7 +54,7 @@ debug.sf.disable_client_composition_cache=1
+ debug.sf.enable_transaction_tracing=false
+ ro.config.max_starting_bg=4
+ ro.config.avoid_gfx_accel=true
+-# ro.hardware.egl is set at early-boot by init.panfrost.rc (mali unless Panfrost GLES is opted in)
++# ro.hardware.egl is set at early-boot by init.panfrost.rc (openglesR = Panfrost by default, mali as the fallback)
+ ro.opengles.version=196610
+ # Vulkan is for apps: keep SurfaceFlinger's RenderEngine on GL (HWUI already defaults to skiagl)
+ debug.renderengine.backend=skiaglthreaded

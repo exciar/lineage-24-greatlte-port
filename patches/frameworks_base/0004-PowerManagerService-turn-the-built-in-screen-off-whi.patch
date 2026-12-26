@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Thu, 24 Dec 2026 21:38:17 +0000
+Subject: [PATCH 4/4] PowerManagerService: turn the built-in screen off while a
+ desktop display is used
+
+The built-in screen and an external desktop display are in separate power
+groups with their own timeouts, but both use the normal screen off
+timeout, so the phone screen stays on for minutes while the user works on
+the monitor.
+
+Use a shorter timeout of 15 seconds for the default group as long as an
+adjacent group is awake and was used more recently. Touching the built-in
+screen or waking it makes it the last used one again, which brings the
+normal timeout back until the external display is used the next time.
+
+The timeout can be changed with the global setting
+desktop_built_in_screen_off_timeout (in milliseconds, 0 turns this off).
+
+Change-Id: I1b88a5792442e13a36b3d36631530cc17cc58599
+---
+ .../server/power/PowerManagerService.java     | 51 +++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+
+diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
+index 02ad3cd66..3e64b7615 100644
+--- a/services/core/java/com/android/server/power/PowerManagerService.java
++++ b/services/core/java/com/android/server/power/PowerManagerService.java
+@@ -745,6 +745,20 @@ public final class PowerManagerService extends SystemService
+     @GuardedBy("mLock")
+     private SparseIntArray mDisplayGroupIds = new SparseIntArray();
+ 
++    /**
++     * Global setting: the screen off timeout of the built-in screen in milliseconds while the
++     * user works on an external desktop display. 0 or less uses the normal timeout.
++     */
++    private static final String DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT =
++            "desktop_built_in_screen_off_timeout";
++
++    private static final int DEFAULT_DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT = 15 * 1000;
++
++    // Value of DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT
++    @GuardedBy("mLock")
++    private int mDesktopBuiltInScreenOffTimeoutSetting =
++            DEFAULT_DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT;
++
+     /**
+       * A mapping from DisplayGroup Id to PowerGroup. There is a 1-1 mapping between DisplayGroups
+       * and PowerGroups. For simplicity the same ids are being used.
+@@ -1655,6 +1669,10 @@ public final class PowerManagerService extends SystemService
+                 Settings.Global.DEVICE_DEMO_MODE),
+                 false, mSettingsObserver, UserHandle.USER_SYSTEM);
+ 
++        resolver.registerContentObserver(Settings.Global.getUriFor(
++                DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT),
++                false, mSettingsObserver, UserHandle.USER_ALL);
++
+         // Register for Lineage settings changes.
+         resolver.registerContentObserver(LineageSettings.System.getUriFor(
+                 LineageSettings.System.PROXIMITY_ON_WAKE),
+@@ -1798,6 +1816,9 @@ public final class PowerManagerService extends SystemService
+                 LineageSettings.Global.WAKE_WHEN_PLUGGED_OR_UNPLUGGED,
+                 (mWakeUpWhenPluggedOrUnpluggedConfig ? 1 : 0)) == 1;
+         mAlwaysOnEnabled = mAmbientDisplayConfiguration.alwaysOnEnabled(UserHandle.USER_CURRENT);
++        mDesktopBuiltInScreenOffTimeoutSetting = Settings.Global.getInt(resolver,
++                DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT,
++                DEFAULT_DESKTOP_BUILT_IN_SCREEN_OFF_TIMEOUT);
+ 
+         if (mSupportsDoubleTapWakeConfig) {
+             boolean doubleTapWakeEnabled = Settings.Secure.getIntForUser(resolver,
+@@ -3751,10 +3772,38 @@ public final class PowerManagerService extends SystemService
+         if (mIsFaceDown) {
+             shortestScreenOffTimeout = Math.min(screenDimDuration, shortestScreenOffTimeout);
+         }
++        if (mDesktopBuiltInScreenOffTimeoutSetting > 0 && isDefaultAdjacentGroupInUseLocked()) {
++            shortestScreenOffTimeout = Math.min(mDesktopBuiltInScreenOffTimeoutSetting,
++                    shortestScreenOffTimeout);
++        }
+ 
+         return shortestScreenOffTimeout;
+     }
+ 
++    /**
++     * Returns true if a display adjacent to the default group, such as an external desktop
++     * display, is awake and was used more recently than the default group.
++     */
++    @GuardedBy("mLock")
++    private boolean isDefaultAdjacentGroupInUseLocked() {
++        final PowerGroup defaultGroup = mPowerGroups.get(Display.DEFAULT_DISPLAY_GROUP);
++        if (defaultGroup == null) {
++            return false;
++        }
++        final long lastDefaultGroupActivityTime = Math.max(defaultGroup.getLastWakeTimeLocked(),
++                Math.max(defaultGroup.getLastUserActivityTimeLocked(),
++                        defaultGroup.getLastUserActivityTimeNoChangeLightsLocked()));
++        for (int idx = 0; idx < mPowerGroups.size(); idx++) {
++            final PowerGroup powerGroup = mPowerGroups.valueAt(idx);
++            if (powerGroup.isDefaultGroupAdjacent()
++                    && powerGroup.getWakefulnessLocked() == WAKEFULNESS_AWAKE
++                    && powerGroup.getLastUserActivityTimeLocked() > lastDefaultGroupActivityTime) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     @GuardedBy("mLock")
+     private boolean isDefaultAdjacentGroupInteractiveLocked() {
+         for (int idx = 0; idx < mPowerGroups.size(); idx++) {
+@@ -5511,6 +5560,8 @@ public final class PowerManagerService extends SystemService
+             pw.println("  mBrightWhenDozingConfig=" + mBrightWhenDozingConfig);
+             pw.println("  mAttentiveWarningDurationConfig=" + mAttentiveWarningDurationConfig);
+             pw.println("  mStayOnWhilePluggedInSetting=" + mStayOnWhilePluggedInSetting);
++            pw.println("  mDesktopBuiltInScreenOffTimeoutSetting="
++                    + mDesktopBuiltInScreenOffTimeoutSetting);
+             pw.println("  mButtonTimeout=" + mButtonTimeout);
+             pw.println("  mButtonBrightness=" + mButtonBrightness);
+             pw.println("  mButtonBrightnessOverrideFromWindowManager="

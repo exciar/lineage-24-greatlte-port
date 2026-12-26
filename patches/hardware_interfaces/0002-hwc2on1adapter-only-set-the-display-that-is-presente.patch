@@ -1,0 +1,292 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Thu, 24 Dec 2026 21:23:33 +0000
+Subject: [PATCH 2/4] hwc2on1adapter: only set the display that is presented
+
+HWC2 validates and presents one display at a time, but the adapter
+prepared and set every HWC1 display each time. With a second display
+connected, every frame of one display sent the last frame of the other
+one again: with a client target that may be out of date, and with its
+fences mixed up. If the other display had changes that were not accepted
+yet, the present even failed with NotValidated. The phone screen flickers
+because of this while a monitor is in use.
+
+Keep preparing all displays, since HWC1 assigns its resources to all of
+them at once, but only track changes for the display being validated and
+only pass the contents of the display being presented to HWC1 set.
+
+Acquire fences are now handed over in set instead of prepare, because a
+display can be prepared many times before it is set.
+
+Change-Id: If10b6fc1e698e2e4e3dbf1299d37fd9d21c40d13
+---
+ .../utils/hwc2on1adapter/HWC2On1Adapter.cpp   | 120 ++++++++++--------
+ .../include/hwc2on1adapter/HWC2On1Adapter.h   |  15 ++-
+ 2 files changed, 80 insertions(+), 55 deletions(-)
+
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+index f14cbc7..6fd18d7 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+@@ -791,9 +791,9 @@ Error HWC2On1Adapter::Display::present(int32_t* outRetireFence) {
+     std::unique_lock<std::recursive_mutex> lock(mStateMutex);
+ 
+     if (mChanges) {
+-        Error error = mDevice.setAllDisplays();
++        Error error = mDevice.setDisplay(*this);
+         if (error != Error::None) {
+-            ALOGE("[%" PRIu64 "] present: setAllDisplaysFailed (%s)", mId,
++            ALOGE("[%" PRIu64 "] present: setDisplay failed (%s)", mId,
+                     to_string(error).c_str());
+             return error;
+         }
+@@ -975,12 +975,10 @@ Error HWC2On1Adapter::Display::validate(uint32_t* outNumTypes,
+         uint32_t* outNumRequests) {
+     std::unique_lock<std::recursive_mutex> lock(mStateMutex);
+ 
+-    if (!mChanges) {
+-        if (!mDevice.prepareAllDisplays()) {
+-            return Error::BadDisplay;
+-        }
+-    } else {
+-        ALOGE("Validate was called more than once!");
++    // Always prepare again, even if this display was validated before without
++    // being presented: its layers may have changed since.
++    if (!mDevice.prepareAllDisplays(*this) || !mChanges) {
++        return Error::BadDisplay;
+     }
+ 
+     *outNumTypes = mChanges->getNumTypes();
+@@ -1202,7 +1200,7 @@ void HWC2On1Adapter::Display::populateConfigs(uint32_t width, uint32_t height) {
+     mActiveConfig = config;
+ }
+ 
+-bool HWC2On1Adapter::Display::prepare() {
++bool HWC2On1Adapter::Display::prepare(bool validating) {
+     std::unique_lock<std::recursive_mutex> lock(mStateMutex);
+ 
+     // Only prepare display contents for displays HWC1 knows about
+@@ -1226,7 +1224,10 @@ bool HWC2On1Adapter::Display::prepare() {
+         mHwc1RequestedContents->flags |= HWC_GEOMETRY_CHANGED;
+     }
+     mHwc1RequestedContents->outbuf = mOutputBuffer.getBuffer();
+-    mHwc1RequestedContents->outbufAcquireFenceFd = mOutputBuffer.getFence();
++    // Acquire fences are only handed over in set(). A display can be prepared
++    // many times (whenever another display is validated) before it is set, and
++    // HWC1 only takes ownership of the fences in set().
++    mHwc1RequestedContents->outbufAcquireFenceFd = -1;
+ 
+     // +1 is for framebuffer target layer.
+     mHwc1RequestedContents->numHwLayers = mLayers.size() + 1;
+@@ -1240,7 +1241,11 @@ bool HWC2On1Adapter::Display::prepare() {
+ 
+     prepareFramebufferTarget();
+ 
+-    resetGeometryMarker();
++    // Keep the marker if this display is only prepared along with another one,
++    // so that HWC1 still sees it when this display itself is validated.
++    if (validating) {
++        resetGeometryMarker();
++    }
+ 
+     return true;
+ }
+@@ -1283,16 +1288,18 @@ Error HWC2On1Adapter::Display::set(hwc_display_contents_1& hwcContents) {
+     // Set up the client/framebuffer target
+     auto numLayers = hwcContents.numHwLayers;
+ 
+-    // Close acquire fences on FRAMEBUFFER layers, since they will not be used
+-    // by HWC
++    // Hand over the acquire fences, except for FRAMEBUFFER layers, since those
++    // will not be used by HWC
+     for (size_t l = 0; l < numLayers - 1; ++l) {
+         auto& layer = hwcContents.hwLayers[l];
+-        if (layer.compositionType == HWC_FRAMEBUFFER) {
+-            ALOGV("Closing fence %d for layer %zd", layer.acquireFenceFd, l);
+-            close(layer.acquireFenceFd);
+-            layer.acquireFenceFd = -1;
++        if (layer.compositionType != HWC_FRAMEBUFFER &&
++                mHwc1LayerMap.count(l) != 0) {
++            mHwc1LayerMap[l]->applyAcquireFence(layer);
+         }
+     }
++    if (hwcContents.outbuf != nullptr) {
++        hwcContents.outbufAcquireFenceFd = mOutputBuffer.getFence();
++    }
+ 
+     auto& clientTargetLayer = hwcContents.hwLayers[numLayers - 1];
+     if (clientTargetLayer.compositionType == HWC_FRAMEBUFFER_TARGET) {
+@@ -2182,7 +2189,15 @@ void HWC2On1Adapter::Layer::applySidebandState(hwc_layer_1_t& hwc1Layer) {
+ 
+ void HWC2On1Adapter::Layer::applyBufferState(hwc_layer_1_t& hwc1Layer) {
+     hwc1Layer.handle = mBuffer.getBuffer();
+-    hwc1Layer.acquireFenceFd = mBuffer.getFence();
++}
++
++void HWC2On1Adapter::Layer::applyAcquireFence(hwc_layer_1_t& hwc1Layer) {
++    // handle shares its storage with backgroundColor and sidebandStream, so
++    // check that this really is the buffer set by applyBufferState
++    if (hwc1Layer.handle != nullptr &&
++            hwc1Layer.handle == mBuffer.getBuffer()) {
++        hwc1Layer.acquireFenceFd = mBuffer.getFence();
++    }
+ }
+ 
+ void HWC2On1Adapter::Layer::applyCompositionType(hwc_layer_1_t& hwc1Layer) {
+@@ -2314,14 +2329,14 @@ void HWC2On1Adapter::populatePrimary() {
+     mDisplays.emplace(display->getId(), std::move(display));
+ }
+ 
+-bool HWC2On1Adapter::prepareAllDisplays() {
++bool HWC2On1Adapter::prepareAllDisplays(const Display& validating) {
+     ATRACE_CALL();
+ 
+     std::unique_lock<std::recursive_timed_mutex> lock(mStateMutex);
+ 
+     for (const auto& displayPair : mDisplays) {
+         auto& display = displayPair.second;
+-        if (!display->prepare()) {
++        if (!display->prepare(display.get() == &validating)) {
+             return false;
+         }
+     }
+@@ -2399,7 +2414,12 @@ bool HWC2On1Adapter::prepareAllDisplays() {
+ 
+         auto displayId = mHwc1DisplayMap[hwc1Id];
+         auto& display = mDisplays[displayId];
+-        display->generateChanges();
++        // The other displays were only prepared because HWC1 assigns its
++        // resources to all displays at once. Do not mark them as validated,
++        // unless they already were and are still waiting to be presented.
++        if (display.get() == &validating || display->hasChanges()) {
++            display->generateChanges();
++        }
+     }
+ 
+     return true;
+@@ -2482,49 +2502,47 @@ void dumpHWC1Message(hwc_composer_device_1* device, size_t numDisplays,
+     ALOGV("-----------------------------");
+ }
+ 
+-Error HWC2On1Adapter::setAllDisplays() {
++Error HWC2On1Adapter::setDisplay(Display& display) {
+     ATRACE_CALL();
+ 
+     std::unique_lock<std::recursive_timed_mutex> lock(mStateMutex);
+ 
+-    // Make sure we're ready to validate
+-    for (size_t hwc1Id = 0; hwc1Id < mHwc1Contents.size(); ++hwc1Id) {
+-        if (mHwc1Contents[hwc1Id] == nullptr) {
+-            continue;
+-        }
++    const auto hwc1Id = display.getHwc1Id();
++    if (hwc1Id < 0 || static_cast<size_t>(hwc1Id) >= mHwc1Contents.size() ||
++            mHwc1Contents[hwc1Id] == nullptr) {
++        ALOGE("setDisplay: HWC1 display %d was not prepared", hwc1Id);
++        return Error::NotValidated;
++    }
+ 
+-        auto displayId = mHwc1DisplayMap[hwc1Id];
+-        auto& display = mDisplays[displayId];
+-        Error error = display->set(*mHwc1Contents[hwc1Id]);
+-        if (error != Error::None) {
+-            ALOGE("setAllDisplays: Failed to set display %zd: %s", hwc1Id,
+-                    to_string(error).c_str());
+-            return error;
+-        }
++    auto* displayContents = display.getDisplayContents();
++    Error error = display.set(*displayContents);
++    if (error != Error::None) {
++        ALOGE("setDisplay: Failed to set display %d: %s", hwc1Id,
++                to_string(error).c_str());
++        return error;
+     }
+ 
++    // HWC2 presents one display at a time. Only pass the contents of that
++    // display to HWC1, which skips displays without contents and leaves what
++    // they show alone. Passing all of them would send the last frame of every
++    // other display again, with a client target that may be out of date, each
++    // time this display is updated.
++    std::vector<hwc_display_contents_1_t*> contents(mHwc1Contents.size(),
++            nullptr);
++    contents[hwc1Id] = displayContents;
++
+     ALOGV("Calling HWC1 set");
+     {
+         ATRACE_NAME("HWC1 set");
+-        //dumpHWC1Message(mHwc1Device, mHwc1Contents.size(), mHwc1Contents.data());
+-        mHwc1Device->set(mHwc1Device, mHwc1Contents.size(),
+-                mHwc1Contents.data());
++        //dumpHWC1Message(mHwc1Device, contents.size(), contents.data());
++        mHwc1Device->set(mHwc1Device, contents.size(), contents.data());
+     }
+ 
+     // Add retire and release fences
+-    for (size_t hwc1Id = 0; hwc1Id < mHwc1Contents.size(); ++hwc1Id) {
+-        if (mHwc1Contents[hwc1Id] == nullptr) {
+-            continue;
+-        }
+-
+-        auto displayId = mHwc1DisplayMap[hwc1Id];
+-        auto& display = mDisplays[displayId];
+-        auto retireFenceFd = mHwc1Contents[hwc1Id]->retireFenceFd;
+-        ALOGV("setAllDisplays: Adding retire fence %d to display %zd",
+-                retireFenceFd, hwc1Id);
+-        display->addRetireFence(mHwc1Contents[hwc1Id]->retireFenceFd);
+-        display->addReleaseFences(*mHwc1Contents[hwc1Id]);
+-    }
++    ALOGV("setDisplay: Adding retire fence %d to display %d",
++            displayContents->retireFenceFd, hwc1Id);
++    display.addRetireFence(displayContents->retireFenceFd);
++    display.addReleaseFences(*displayContents);
+ 
+     return Error::None;
+ }
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h b/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
+index 6f1fb70..207dea8 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
+@@ -261,7 +261,9 @@ private:
+             // Set configs for a virtual display
+             void populateConfigs(uint32_t width, uint32_t height);
+ 
+-            bool prepare();
++            // validating is false if this display is only prepared because
++            // another display is being validated.
++            bool prepare(bool validating);
+ 
+             // Called after hwc.prepare() with responses from the device.
+             void generateChanges();
+@@ -408,7 +410,7 @@ private:
+             //
+             // It is recursive because we don't want to deadlock in validate
+             // (or present) when we call HWC2On1Adapter::prepareAllDisplays
+-            // (or setAllDisplays), which calls back into Display functions
++            // (or setDisplay), which calls back into Display functions
+             // which require locking.
+             mutable std::recursive_mutex mStateMutex;
+ 
+@@ -567,6 +569,9 @@ private:
+             // Write state to HWC1 communication struct.
+             void applyState(struct hwc_layer_1& hwc1Layer);
+ 
++            // Write the acquire fence of the buffer written by applyState.
++            void applyAcquireFence(struct hwc_layer_1& hwc1Layer);
++
+             std::string dump() const;
+ 
+             std::size_t getNumVisibleRegions() { return mVisibleRegion.size(); }
+@@ -679,9 +684,11 @@ private:
+             hwc2_layer_t layerId);
+     void populatePrimary();
+ 
+-    bool prepareAllDisplays();
++    // HWC1 assigns its resources to all displays at once, so every display is
++    // prepared even though only one is being validated.
++    bool prepareAllDisplays(const Display& validating);
+     std::vector<struct hwc_display_contents_1*> mHwc1Contents;
+-    HWC2::Error setAllDisplays();
++    HWC2::Error setDisplay(Display& display);
+ 
+     // Callbacks
+     void hwc1Invalidate();

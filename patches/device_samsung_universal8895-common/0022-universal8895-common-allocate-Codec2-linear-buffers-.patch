@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 04:39:06 +0000
+Subject: [PATCH 22/37] universal8895-common: allocate Codec2 linear buffers
+ from gralloc
+
+With Codec2 enabled (OMX software codecs are gone in Android 17),
+C2AllocatorIon allocates linear blocks through legacy ION with heap
+mask ~0. On this 4.4 Exynos ION kernel that panics the kernel on the
+first allocation: system_server's SoundPool decoding the UI sound
+effects (c2.android.vorbis.decoder) during boot, so the phone reboots
+back to the LineageOS boot animation every time.
+
+Setting debug.stagefright.c2-poolmask to ION|BUFFERQUEUE|BLOB makes
+BLOB (gralloc-backed) the preferred linear allocator in every process.
+Tested on the phone by setting the property early in boot: the vorbis
+decoders ran with allocatorID 19 and boot completed.
+---
+ system.prop | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/system.prop b/system.prop
+index ba8459d..30e533a 100644
+--- a/system.prop
++++ b/system.prop
+@@ -25,6 +25,10 @@ ro.arch=exynos8895
+ #ro.hardware.keystore=mdfpp
+ 
+ # Media
++# Codec2 linear buffers from gralloc (BLOB), not ION: C2AllocatorIon asks the
++# 4.4 Exynos ION driver for heap mask ~0, which panics the kernel on the first
++# allocation (SoundPool loading UI sounds during boot). ION|BUFFERQUEUE|BLOB.
++debug.stagefright.c2-poolmask=851968
+ ro.config.systemaudiodebug=abox&codecdsp
+ 
+ # Factory Reset Protection

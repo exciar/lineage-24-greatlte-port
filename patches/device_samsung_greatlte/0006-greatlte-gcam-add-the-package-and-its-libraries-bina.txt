@@ -1,0 +1,3 @@
+device/samsung/greatlte/gcam/GCamZGCAM.apk = ZGCAM_7.4_V1.03415.apk (Zoran, celsoazevedo.com)
+sha256 79e5140692eeea082826d0eb74da8a51f1d1a84d65312180f614f228e2e2a828
+Then: cd device/samsung/greatlte/gcam && mkdir -p lib/arm64 && unzip -j GCamZGCAM.apk 'lib/arm64-v8a/*.so' -d lib/arm64

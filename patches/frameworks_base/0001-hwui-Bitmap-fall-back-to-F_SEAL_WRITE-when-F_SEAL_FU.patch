@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 13:02:45 +0000
+Subject: [PATCH 1/4] hwui: Bitmap: fall back to F_SEAL_WRITE when
+ F_SEAL_FUTURE_WRITE fails with EINVAL
+
+Change-Id: Iacc4154408b0516a290842cbd3042f49269d66d9
+---
+ libs/hwui/jni/Bitmap.cpp | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+index e01c42fad..0d7d0715a 100644
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include <android-base/unique_fd.h>
+ #include <com_android_graphics_hwui_flags.h>
++#include <errno.h>
+ #include <fcntl.h>
+ #include <hwui/Bitmap.h>
+ #include <hwui/Paint.h>
+@@ -807,17 +808,22 @@ static binder_status_t writeBlob(AParcel* parcel, uint64_t bitmapId, const SkBit
+             return STATUS_NO_MEMORY;
+         }
+ 
++        const int commonSeals = F_SEAL_GROW | F_SEAL_SHRINK;
+         if (fcntl(fd, F_ADD_SEALS,
+                     // Disallow growing / shrinking.
+-                    F_SEAL_GROW | F_SEAL_SHRINK
++                    commonSeals
+                     // If immutable, disallow writing.
+                     // Use F_SEAL_FUTURE_WRITE instead of F_SEAL_WRITE to work around a bug in
+                     // pre-6.7 kernels.
+                     // There are no writable mappings made prior to this, so both seals are
+                     // functionally equivalent.
+                     // See: b/409846908#comment39
+-                    | (immutable ? F_SEAL_FUTURE_WRITE : 0))) {
+-            return STATUS_UNKNOWN_ERROR;
++                    | (immutable ? F_SEAL_FUTURE_WRITE : 0)) == -1) {
++            // Pre-5.1 kernels (e.g. Linux 4.4) reject F_SEAL_FUTURE_WRITE with EINVAL.
++            if (!(immutable && errno == EINVAL &&
++                  fcntl(fd, F_ADD_SEALS, commonSeals | F_SEAL_WRITE) == 0)) {
++                return STATUS_UNKNOWN_ERROR;
++            }
+         }
+ 
+         // Workaround b/149851140 in AParcel_writeParcelFileDescriptor

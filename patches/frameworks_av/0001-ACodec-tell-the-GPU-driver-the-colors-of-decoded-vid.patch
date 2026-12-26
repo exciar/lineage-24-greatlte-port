@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 06:15:16 +0000
+Subject: [PATCH] ACodec: tell the GPU driver the colors of decoded video on
+ Exynos 8895
+
+The gralloc does not store the dataspace. Complete the metadata page of the
+decoder with the matrix and range of the dataspace, which includes what only
+the container says. The recordings of Google Camera are such: BT.601 full
+range, tagged in the MP4 file only.
+
+Change-Id: Idebe6ec887ef2be29efcc0e7849a7afe0109c898
+---
+ media/libstagefright/ACodec.cpp | 83 +++++++++++++++++++++++++++++++++
+ 1 file changed, 83 insertions(+)
+
+diff --git a/media/libstagefright/ACodec.cpp b/media/libstagefright/ACodec.cpp
+index 06446e2..babbff7 100644
+--- a/media/libstagefright/ACodec.cpp
++++ b/media/libstagefright/ACodec.cpp
+@@ -24,6 +24,8 @@
+ #include <android_media_codec.h>
+ 
+ #include <inttypes.h>
++#include <sys/mman.h>
++#include <unistd.h>
+ #include <utils/Trace.h>
+ 
+ #include <android/hardware/media/omx/1.0/IGraphicBufferSource.h>
+@@ -87,6 +89,84 @@ constexpr char TUNNEL_PEEK_SET_LEGACY_KEY[] = "android._tunnel-peek-set-legacy";
+ 
+ }
+ 
++// The Exynos 8895 gralloc does not store the dataspace, so a GPU driver cannot see it. Its video
++// buffers have an extra page in which the decoder describes the frame, but the decoder only knows
++// the bitstream: colors tagged in the container, or by none (VP8), are missing. Complete the page
++// with the matrix (ITU-T H.273 code point) and range of the dataspace the frame is queued with.
++static void updateExynosVideoMeta(const native_handle_t *handle, int32_t dataSpace) {
++    constexpr int kMagicIndex = 3, kFlagsIndex = 4;
++    constexpr int kMagic = 0x3141592, kFlagMetaFd1 = 0x10, kFlagMetaFd2 = 0x20;
++    constexpr size_t kRangeWord = 14, kMatrixWord = 17, kWords = 18;
++
++    if (handle == nullptr || handle->numFds + handle->numInts <= kFlagsIndex
++            || handle->numFds > kMagicIndex || handle->data[kMagicIndex] != kMagic) {
++        return;
++    }
++    const int flags = handle->data[kFlagsIndex];
++    const int fdIndex = (flags & kFlagMetaFd2) ? 2 : (flags & kFlagMetaFd1) ? 1 : -1;
++    if (fdIndex < 0 || handle->numFds <= fdIndex) {
++        return;
++    }
++
++    int32_t matrix;
++    bool fullRange = (dataSpace & HAL_DATASPACE_RANGE_MASK) == HAL_DATASPACE_RANGE_FULL;
++    switch (dataSpace & HAL_DATASPACE_STANDARD_MASK) {
++        case HAL_DATASPACE_STANDARD_BT709:
++            matrix = 1;
++            break;
++        case HAL_DATASPACE_STANDARD_BT601_625:
++        case HAL_DATASPACE_STANDARD_BT601_625_UNADJUSTED:
++            matrix = 5;
++            break;
++        case HAL_DATASPACE_STANDARD_BT601_525:
++        case HAL_DATASPACE_STANDARD_BT601_525_UNADJUSTED:
++            matrix = 6;
++            break;
++        case HAL_DATASPACE_STANDARD_BT2020:
++            matrix = 9;
++            break;
++        case HAL_DATASPACE_STANDARD_BT2020_CONSTANT_LUMINANCE:
++            matrix = 10;
++            break;
++        case HAL_DATASPACE_STANDARD_UNSPECIFIED:
++            switch (dataSpace) {
++                case HAL_DATASPACE_JFIF:
++                    matrix = 5;
++                    fullRange = true;
++                    break;
++                case HAL_DATASPACE_BT601_625:
++                    matrix = 5;
++                    break;
++                case HAL_DATASPACE_BT601_525:
++                    matrix = 6;
++                    break;
++                case HAL_DATASPACE_BT709:
++                    matrix = 1;
++                    break;
++                default:
++                    return;
++            }
++            break;
++        default:
++            return;
++    }
++
++    const int fd = handle->data[fdIndex];
++    const size_t size = kWords * sizeof(int32_t);
++    if (lseek(fd, 0, SEEK_END) < (off_t)size) {
++        return;
++    }
++    void *page = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++    if (page == MAP_FAILED) {
++        ALOGW("cannot map the video metadata: %s", strerror(errno));
++        return;
++    }
++    volatile int32_t *meta = static_cast<volatile int32_t *>(page);
++    meta[kRangeWord] = fullRange ? 1 : 0;
++    meta[kMatrixWord] = matrix;
++    munmap(page, size);
++}
++
+ static bool areRenderMetricsEnabled() {
+     std::string v = GetServerConfigurableFlag("media_native", "render_metrics_enabled", "false");
+     return v == "true";
+@@ -6879,6 +6959,9 @@ void ACodec::BaseState::onOutputBufferDrained(const sp<AMessage> &msg) {
+         uint64_t frameId;
+         err = native_window_get_next_frame_id(mCodec->mNativeWindow.get(), &frameId);
+ 
++        updateExynosVideoMeta(
++                info->mGraphicBuffer->handle, mCodec->mLastNativeWindowDataSpace);
++
+         info->checkReadFence("onOutputBufferDrained before queueBuffer");
+         err = mCodec->mNativeWindow->queueBuffer(
+                     mCodec->mNativeWindow.get(), info->mGraphicBuffer.get(), info->mFenceFd);

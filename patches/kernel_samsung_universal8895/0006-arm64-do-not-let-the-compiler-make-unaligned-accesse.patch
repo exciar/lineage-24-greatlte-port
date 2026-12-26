@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 14:09:50 +0000
+Subject: [PATCH 6/7] arm64: do not let the compiler make unaligned accesses
+
+Drivers here use memcpy on device memory, which does not allow them.
+---
+ arch/arm64/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/Makefile b/arch/arm64/Makefile
+index f1ce049a..e8e779c6 100644
+--- a/arch/arm64/Makefile
++++ b/arch/arm64/Makefile
+@@ -68,7 +68,7 @@ ifeq ($(cc-name),clang)
+ # TODO: revert when this is fixed in LLVM.
+ KBUILD_CFLAGS	+= -mno-implicit-float
+ else
+-KBUILD_CFLAGS	+= -mgeneral-regs-only
++KBUILD_CFLAGS	+= -mgeneral-regs-only -mstrict-align
+ endif
+ KBUILD_CFLAGS	+= $(lseinstr) $(vdso32)
+ KBUILD_CFLAGS	+= -fno-pic

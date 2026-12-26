@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 04:55:08 +0000
+Subject: [PATCH 24/37] universal8895-common: fix /metadata, watchdogd,
+ sem_daemon, and /mnt/vendor/efs
+
+Remove the duplicate 16 MB tmpfs mount on /metadata in 'on init' that
+covered the labeled 32 MB tmpfs mounted in 'on early-init'.
+
+Expose /efs at /mnt/vendor/efs via symlink in 'on init' so RILD
+(nv_data.bin, telephony.prop), secril_config_svc, keymaster and SPen
+find the EFS partition.
+
+Point watchdogd at /system/bin/watchdogd (there is no /sbin/watchdogd)
+and drop start/stop calls for the absent sem_daemon service.
+---
+ ramdisk/etc/init.samsungexynos8895.rc | 9 +++------
+ 1 file changed, 3 insertions(+), 6 deletions(-)
+
+diff --git a/ramdisk/etc/init.samsungexynos8895.rc b/ramdisk/etc/init.samsungexynos8895.rc
+index 0a9768e..507b432 100644
+--- a/ramdisk/etc/init.samsungexynos8895.rc
++++ b/ramdisk/etc/init.samsungexynos8895.rc
+@@ -37,7 +37,8 @@ on init
+ 
+     symlink /dev/block/platform/11120000.ufs /dev/block/bootdevice
+ 
+-    mount tmpfs tmpfs /metadata size=16m
++    # Expose /efs at /mnt/vendor/efs for RILD, secril_config_svc, keymaster and SPen
++    symlink /efs /mnt/vendor/efs
+ 
+ on post-fs
+     # set RLIMIT_MEMLOCK to 64MB
+@@ -920,7 +921,7 @@ service fuse_usb2 /system/bin/sdcard -u 1023 -g 1023 -d /mnt/media_rw/usb2 /stor
+     disabled
+ 
+ # Set watchdog timer to 30 seconds and pet it every 10 seconds to get a 20 second margin
+-service watchdogd /sbin/watchdogd 10 20
++service watchdogd /system/bin/watchdogd 10 20
+     class core
+     seclabel u:r:watchdogd:s0
+ 
+@@ -963,16 +964,12 @@ on property:sys.boot_completed=1
+     swapon_all /vendor/etc/fstab.samsungexynos8895
+     # Let the Pixel power HAL start applying hints
+     setprop vendor.powerhal.init 1
+-    setprop security.semdaemonfinish 0
+-    start sem_daemon
+     # Change permission for A-Box firmware logs file & GPR dump
+     chown audioserver system /sys/devices/platform/13e50000.abox/13e50000.abox:abox_debug@0/gpr
+     chown audioserver system /sys/devices/platform/13e50000.abox/13e50000.abox:abox_debug@0/calliope_sram
+     chown audioserver system /sys/devices/platform/13e50000.abox/13e50000.abox:abox_debug@0/calliope_dram
+     chown audioserver system /sys/devices/platform/13e50000.abox/13e50000.abox:abox_debug@0/calliope_iva
+ 
+-on property:security.semdaemonfinish=1
+-    stop sem_daemon
+ 
+ # SSWAP
+ service swapon /sbin/sswap -s -f 2048

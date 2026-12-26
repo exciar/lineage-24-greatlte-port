@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Fri, 25 Dec 2026 18:36:07 +0000
+Subject: [PATCH 5/6] greatlte: Google build: add Google Camera 7.4 (ZGCAM) and
+ its settings for the Note8
+
+---
+ gcam/Android.bp         | 21 ++++++++++++
+ gcam/Note8-Pixel4.xml   | 72 +++++++++++++++++++++++++++++++++++++++++
+ lineage_greatlte_gms.mk |  8 +++++
+ 3 files changed, 101 insertions(+)
+ create mode 100644 gcam/Android.bp
+ create mode 100644 gcam/Note8-Pixel4.xml
+
+diff --git a/gcam/Android.bp b/gcam/Android.bp
+new file mode 100644
+index 0000000..5299423
+--- /dev/null
++++ b/gcam/Android.bp
+@@ -0,0 +1,21 @@
++// Google Camera 7.4 port by Zoran (ZGCAM_7.4_V1.03415), unchanged and with its own signature, so that it can be updated.
++// Its libraries are not aligned in the package, so they are installed beside it (lineage_greatlte_gms.mk), as the
++// package manager does with an installed app.
++android_app_import {
++    name: "GCamZGCAM",
++    apk: "GCamZGCAM.apk",
++    presigned: true,
++    preprocessed: true,
++    skip_preprocessed_apk_checks: true,
++    dex_preopt: {
++        enabled: false,
++    },
++}
++
++// Settings for the Note8 (white balance, Pixel 4 calibration, stabilization), to load from GCam/Configs7 on the shared storage
++prebuilt_etc {
++    name: "gcam_note8_config",
++    src: "Note8-Pixel4.xml",
++    filename: "Note8-Pixel4.xml",
++    sub_dir: "gcam",
++}
+diff --git a/gcam/Note8-Pixel4.xml b/gcam/Note8-Pixel4.xml
+new file mode 100644
+index 0000000..056bba1
+--- /dev/null
++++ b/gcam/Note8-Pixel4.xml
+@@ -0,0 +1,72 @@
++<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
++<map>
++    <string name="pref_zoom_in_command_string">-1</string>
++    <string name="pref_has_checked_dual_ev_brightness">0</string>
++    <int name="tooltip_impression_count_for_cuttlefish_steady_advice" value="1" />
++    <string name="pref_camera_dynamic_depth_enabled_key">0</string>
++    <string name="pref_camera_coach_key">1</string>
++    <string name="pref_has_checked_tiara_mode">0</string>
++    <string name="pref_double_tap_key">zoom</string>
++    <string name="pref_camera_picturesize_front_key">3264x2448</string>
++    <string name="key_modeless_video">0</string>
++    <string name="pref_upgrade_version">21</string>
++    <string name="pref_imax_audio_enabled_key">0</string>
++    <boolean name="autotimer_tutorial_shown" value="true" />
++    <string name="pref_ext_mic_key">0</string>
++    <string name="perf_has_shown_options_bar">0</string>
++    <string name="pref_video_fps_p2018_key">FPS_AUTO</string>
++    <string name="pref_motion_toast_last_shown_version">ZGCAM 7.4</string>
++    <string name="frontwbgb">100</string>
++    <string name="pref_switch_to_previous_mode_command_string">-1</string>
++    <string name="pref_camera_raw_output_key">0</string>
++    <string name="pref_video_fps_4k_key">FPS_30</string>
++    <string name="pref_has_checked_cheetah_mode">0</string>
++    <string name="backwbgr">100</string>
++    <string name="pref_switch_camera_command_string">-1</string>
++    <string name="pref_has_checked_photosphere_mode">0</string>
++    <string name="pref_camera_sounds_key">1</string>
++    <string name="pref_camera_picturesize_back_key">4032x3024</string>
++    <string name="pref_switch_to_next_mode_command_string">-1</string>
++    <string name="pref_mode_vesper_level">0</string>
++    <string name="frontwbgr">100</string>
++    <string name="backwbgb">100</string>
++    <string name="pref_camera_enable_iris">1</string>
++    <string name="pref_camera_recordlocation_key">0</string>
++    <string name="pref_micro_mode">1</string>
++    <string name="pref_has_checked_ornament_mode">0</string>
++    <string name="pref_release_dialog_last_shown_version"></string>
++    <string name="pref_camera_hdrplus_option_available_key">0</string>
++    <string name="pref_camera_raw_output_option_available_key">0</string>
++    <string name="pref_has_checked_cuttlefish_mode">1</string>
++    <string name="frontwbb">100</string>
++    <string name="frontwbc">100</string>
++    <string name="pref_volume_key_action">shutter</string>
++    <string name="perf_has_run_first_education">1</string>
++    <string name="pref_has_seen_permissions_dialogs">1</string>
++    <string name="pref_zoom_out_command_string">-1</string>
++    <string name="pref_link_first_time_chip_click_ms">0</string>
++    <string name="pref_googleawb_key">1</string>
++    <string name="key_social_share_opt_in">1</string>
++    <string name="perf_has_run_second_education">1</string>
++    <string name="pref_has_checked_measure_mode">0</string>
++    <string name="key_ff_opt_in">0</string>
++    <string name="pref_has_checked_dual_ev_shadow">0</string>
++    <long name="tooltip_latest_impression_timestamp_for_cuttlefish_steady_advice" value="1798211357667" />
++    <string name="pref_camera_resolution">full</string>
++    <string name="pref_has_checked_lens_mode">0</string>
++    <string name="pref_camera_selfie_mirror_key">1</string>
++    <string name="pref_camera_dirty_lens_history_key0">-0.77987146|-1.3808627|-2.8745573|</string>
++    <string name="pref_awb_back_key">5</string>
++    <string name="pref_camera_dirty_lens_history_key1"></string>
++    <string name="pref_camera_hdr_plus_key">on</string>
++    <string name="pref_shutter_command_string">-1</string>
++    <string name="pref_video_resolution">RES_1080P</string>
++    <string name="pref_has_checked_gouda_mode">1</string>
++    <string name="pref_camera_advice_settings">1</string>
++    <string name="pref_af_mode_back">1</string>
++    <string name="pref_af_mode_front">0</string>
++    <string name="backwbb">100</string>
++    <string name="backwbc">100</string>
++    <string name="pref_video_stabilization_key">true</string>
++    <string name="pref_ois_video_stabilization_key">true</string>
++</map>
+diff --git a/lineage_greatlte_gms.mk b/lineage_greatlte_gms.mk
+index cc52ddb..b8173ab 100644
+--- a/lineage_greatlte_gms.mk
++++ b/lineage_greatlte_gms.mk
+@@ -32,6 +32,14 @@ PRODUCT_PACKAGES += \
+     DocumentUIOverlay \
+     UpdaterGmsOverlayDevice
+ 
++# Google Camera port, needs the Google services
++PRODUCT_PACKAGES += \
++    GCamZGCAM \
++    gcam_note8_config
++
++PRODUCT_COPY_FILES += \
++    $(call find-copy-subdir-files,*.so,device/samsung/greatlte/gcam/lib/arm64,$(TARGET_COPY_OUT_SYSTEM)/app/GCamZGCAM/lib/arm64)
++
+ # Bixby key starts Circle to Search
+ PRODUCT_PACKAGE_OVERLAYS += device/samsung/greatlte/overlay-gms
+ 

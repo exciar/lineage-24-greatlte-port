@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 13:09:03 +0000
+Subject: [PATCH] bcmdhd: ignore RSSI reports within the limits
+
+The firmware of the BCM4361 reports right after every start of the monitor,
+whatever the signal is. The framework answers each report with a new start:
+about 65 rounds a second, more than one CPU core busy as long as Wi-Fi is
+connected.
+
+Change-Id: I2684bffcdba4583c8b7145dd9b50dac19f601bb3
+---
+ bcmdhd/wifi_hal/wifi_hal.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/bcmdhd/wifi_hal/wifi_hal.cpp b/bcmdhd/wifi_hal/wifi_hal.cpp
+index 28b0a22..568ffb7 100644
+--- a/bcmdhd/wifi_hal/wifi_hal.cpp
++++ b/bcmdhd/wifi_hal/wifi_hal.cpp
+@@ -1262,6 +1262,16 @@ public:
+             return NL_SKIP;
+         }
+ 
++        /*
++         * Some firmware (BCM4361) reports right after every start, also when the
++         * signal is within the limits. The framework answers each report with a new
++         * start, so that never ended.
++         */
++        if (data->cur_rssi >= mMin_rssi && data->cur_rssi < mMax_rssi) {
++            ALOGV("RSSI monitor: %d is within [%d, %d)", data->cur_rssi, mMin_rssi, mMax_rssi);
++            return NL_SKIP;
++        }
++
+         if (*mHandler.on_rssi_threshold_breached) {
+             (*mHandler.on_rssi_threshold_breached)(id(), data->BSSID, data->cur_rssi);
+         } else {

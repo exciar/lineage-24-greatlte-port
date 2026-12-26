@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Wed, 4 Nov 2026 12:13:47 +0100
+Subject: [PATCH 03/37] universal8895-common: carry dtbhtool and mkbootimg.mk
+
+hardware/samsung dropped both after lineage-22.2. Import dtbhtool as-is
+and adapt mkbootimg.mk: AOSP mkbootimg no longer takes --dt, so pack
+boot/recovery with mkdtbhbootimg and keep the SEANDROIDENFORCE trailer.
+
+
+[hand-ported to the Codeberg universal8895 lineage-23.2 tree: Codeberg already carries dtbhtool/ (with the real 8895 DTBH values), so only mkbootimg.mk, the BOARD_CUSTOM_BOOTIMG_MK path and the mkdtbhbootimg host package are taken]
+---
+ BoardConfigCommon.mk |  2 +-
+ device-common.mk     |  3 ++-
+ mkbootimg.mk         | 56 ++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 59 insertions(+), 2 deletions(-)
+ create mode 100644 mkbootimg.mk
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 337901e..a865d6e 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -69,7 +69,7 @@ TARGET_2ND_CPU_VARIANT := cortex-a53.a57
+ 
+ # Extracted with libbootimg
+ BOARD_CUSTOM_BOOTIMG := true
+-BOARD_CUSTOM_BOOTIMG_MK := hardware/samsung/mkbootimg.mk
++BOARD_CUSTOM_BOOTIMG_MK := $(COMMON_PATH)/mkbootimg.mk
+ BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x01000000 --tags_offset 0x00000100
+ BOARD_KERNEL_BASE := 0x10000000
+ BOARD_KERNEL_PAGESIZE := 2048
+diff --git a/device-common.mk b/device-common.mk
+index 1efd339..1ee57c4 100644
+--- a/device-common.mk
++++ b/device-common.mk
+@@ -128,7 +128,8 @@ PRODUCT_PACKAGES += \
+ 
+ # Flat device tree for boot image
+ PRODUCT_HOST_PACKAGES += \
+-    dtbhtoolExynos
++    dtbhtoolExynos \
++    mkdtbhbootimg
+ 
+ # Gatekeeper
+ PRODUCT_PACKAGES += \
+diff --git a/mkbootimg.mk b/mkbootimg.mk
+new file mode 100644
+index 0000000..1329871
+--- /dev/null
++++ b/mkbootimg.mk
+@@ -0,0 +1,56 @@
++# Copyright (C) 2017-2026 The LineageOS Project
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++# http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# Based on hardware/samsung/mkbootimg.mk (lineage-22.2), which was dropped
++# along with dtbhtool. AOSP's mkbootimg no longer accepts --dt, so boot and
++# recovery are packed with dtbhtool's mkdtbhbootimg instead. It does not
++# understand --os_version/--os_patch_level, which the S-Boot legacy header
++# has no use for anyway, so INTERNAL_MKBOOTIMG_VERSION_ARGS is not passed.
++
++DTBH_MKBOOTIMG := $(HOST_OUT_EXECUTABLES)/mkdtbhbootimg$(HOST_EXECUTABLE_SUFFIX)
++DTBTOOL := $(HOST_OUT_EXECUTABLES)/$(TARGET_CUSTOM_DTBTOOL)$(HOST_EXECUTABLE_SUFFIX)
++
++INSTALLED_DTIMAGE_TARGET := $(PRODUCT_OUT)/dt.img
++
++# Most specific paths must come first
++possible_dtb_dirs = $(KERNEL_OUT)/arch/$(KERNEL_ARCH)/boot/dts/exynos/ $(KERNEL_OUT)/arch/$(KERNEL_ARCH)/boot/dts/ $(KERNEL_OUT)/arch/$(KERNEL_ARCH)/boot/
++
++$(INSTALLED_DTIMAGE_TARGET): $(DTBTOOL) $(INSTALLED_KERNEL_TARGET)
++	$(call pretty,"Target dt image: $@")
++	$(hide) for dir in $(possible_dtb_dirs); do \
++		if [ -d "$$dir" ]; then \
++			dtb_dir="$$dir"; \
++			break; \
++		fi; \
++	done; \
++	$(DTBTOOL) $(BOARD_DTBTOOL_ARGS) -o $@ -s $(BOARD_KERNEL_PAGESIZE) -p $(KERNEL_OUT)/scripts/dtc/ "$$dtb_dir"
++	$(hide) chmod a+r $@
++	@echo "Made DT image: $@"
++
++.PHONY: dtimage
++dtimage: $(INSTALLED_DTIMAGE_TARGET)
++
++$(INSTALLED_BOOTIMAGE_TARGET): $(DTBH_MKBOOTIMG) $(INTERNAL_BOOTIMAGE_FILES) $(BOOTIMAGE_EXTRA_DEPS) $(INSTALLED_KERNEL_TARGET) $(INSTALLED_DTIMAGE_TARGET)
++	$(call pretty,"Target boot image: $@")
++	$(hide) $(DTBH_MKBOOTIMG) --kernel $(INSTALLED_KERNEL_TARGET) $(INTERNAL_BOOTIMAGE_ARGS) $(BOARD_MKBOOTIMG_ARGS) --dt $(INSTALLED_DTIMAGE_TARGET) --output $@
++	$(hide) echo -n "SEANDROIDENFORCE" >> $@
++	$(hide) $(call assert-max-image-size,$@,$(BOARD_BOOTIMAGE_PARTITION_SIZE),raw)
++	@echo "Made boot image: $@"
++
++$(INSTALLED_RECOVERYIMAGE_TARGET): $(DTBH_MKBOOTIMG) $(recoveryimage-deps) $(RECOVERYIMAGE_EXTRA_DEPS) $(INSTALLED_DTIMAGE_TARGET)
++	@echo "----- Making recovery image ------"
++	$(hide) $(DTBH_MKBOOTIMG) $(INTERNAL_RECOVERYIMAGE_ARGS) $(BOARD_RECOVERY_MKBOOTIMG_ARGS) --dt $(INSTALLED_DTIMAGE_TARGET) --output $@
++	$(hide) echo -n "SEANDROIDENFORCE" >> $@
++	$(hide) $(call assert-max-image-size,$@,$(BOARD_RECOVERYIMAGE_PARTITION_SIZE),raw)
++	@echo "Made recovery image: $@"

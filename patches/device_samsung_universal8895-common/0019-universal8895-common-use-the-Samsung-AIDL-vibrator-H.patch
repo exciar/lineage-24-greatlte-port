@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Thu, 5 Nov 2026 18:42:00 +0100
+Subject: [PATCH 19/37] universal8895-common: use the Samsung AIDL vibrator HAL
+
+The Lineage legacy HAL advertises CAP_ON_CALLBACK but never calls the
+completion callback, so Android 17 waits for its timeout before the next
+vibration and quick haptics (keyboard) come out with gaps. The Samsung
+HAL drives the same timed_output node, completes callbacks and adds
+amplitude control through timed_output/vibrator/intensity (MAX77865).
+
+
+[hand-ported to the Codeberg universal8895 lineage-23.2 tree: Codeberg already ships vibrator-service.samsung; only its missing file_contexts label is added]
+---
+ sepolicy/vendor/file_contexts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 03ed97d..627f22f 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -170,3 +170,4 @@
+ 
+ # Wireless regulatory domain updater
+ /(system/vendor|vendor)/bin/wireless-regdomain.sh    u:object_r:hal_wifi_supplicant_default_exec:s0
++/(vendor|system/vendor)/bin/hw/android\.hardware\.vibrator-service\.samsung      u:object_r:hal_vibrator_default_exec:s0

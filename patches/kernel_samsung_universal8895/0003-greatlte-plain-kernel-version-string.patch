@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Fri, 18 Dec 2026 12:32:41 +0000
+Subject: [PATCH 3/4] greatlte: plain kernel version string
+
+Same as the dreamlte change in the S8 Android 17 port: an empty
+CONFIG_LOCALVERSION and no LOCALVERSION_AUTO, so the kernel reports
+the stock 4.4.302 (the build also passes LOCALVERSION= on make).
+---
+ arch/arm64/configs/exynos8895-greatlte_defconfig | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/configs/exynos8895-greatlte_defconfig b/arch/arm64/configs/exynos8895-greatlte_defconfig
+index 611d1ae6..7fab4939 100644
+--- a/arch/arm64/configs/exynos8895-greatlte_defconfig
++++ b/arch/arm64/configs/exynos8895-greatlte_defconfig
+@@ -41,8 +41,8 @@ CONFIG_IRQ_WORK=y
+ CONFIG_INIT_ENV_ARG_LIMIT=32
+ CONFIG_CROSS_COMPILE=""
+ # CONFIG_COMPILE_TEST is not set
+-CONFIG_LOCALVERSION="-🇺🇦"
+-CONFIG_LOCALVERSION_AUTO=y
++CONFIG_LOCALVERSION=""
++# CONFIG_LOCALVERSION_AUTO is not set
+ CONFIG_DEFAULT_HOSTNAME="(none)"
+ CONFIG_SWAP=y
+ # CONFIG_SYSVIPC is not set

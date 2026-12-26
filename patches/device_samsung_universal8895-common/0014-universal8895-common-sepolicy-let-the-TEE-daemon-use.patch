@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: qcom-toolbox <169756160+qcom-toolbox@users.noreply.github.com>
+Date: Thu, 5 Nov 2026 18:41:02 +0100
+Subject: [PATCH 14/37] universal8895-common: sepolicy: let the TEE daemon use
+ /data/misc/mcRegistry
+
+mcDriverDaemon was denied read/write on it (mobicore_data_file).
+
+
+[forward-ported to the Codeberg universal8895 lineage-23.2 tree with fuzz]
+---
+ sepolicy/vendor/tee.te | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/sepolicy/vendor/tee.te b/sepolicy/vendor/tee.te
+index a0615f4..fb303bb 100644
+--- a/sepolicy/vendor/tee.te
++++ b/sepolicy/vendor/tee.te
+@@ -7,3 +7,7 @@ allow tee prov_efs_file:dir create_dir_perms;
+ allow tee prov_efs_file:file create_file_perms;
+ 
+ dontaudit tee system_prop:property_service set;
++
++# Stock mcDriverDaemon also keeps trustlet data in /data/misc/mcRegistry
++allow tee mobicore_data_file:dir create_dir_perms;
++allow tee mobicore_data_file:file create_file_perms;

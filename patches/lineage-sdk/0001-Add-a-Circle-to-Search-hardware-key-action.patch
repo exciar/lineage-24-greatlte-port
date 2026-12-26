@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Mon, 21 Dec 2026 22:44:06 +0000
+Subject: [PATCH] Add a Circle to Search hardware key action
+
+Change-Id: I72a1cdafd5d4115c441aa1ee3a06813938c69287
+---
+ lineage/res/res/values/config.xml                          | 7 +++++++
+ sdk/src/java/lineageos/providers/LineageSettings.java      | 2 +-
+ .../org/lineageos/internal/util/DeviceKeysConstants.java   | 5 +++--
+ 3 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/lineage/res/res/values/config.xml b/lineage/res/res/values/config.xml
+index a936677..def7021 100644
+--- a/lineage/res/res/values/config.xml
++++ b/lineage/res/res/values/config.xml
+@@ -168,6 +168,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+@@ -189,6 +190,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+@@ -210,6 +212,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+@@ -231,6 +234,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+@@ -252,6 +256,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+@@ -273,6 +278,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+@@ -294,6 +300,7 @@
+             12 - Screenshot
+             13 - Partial screenshot
+             14 - Cycle ringer mode
++            15 - Circle to Search (contextual search)
+          This needs to match the enums in
+          sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java.
+     -->
+diff --git a/sdk/src/java/lineageos/providers/LineageSettings.java b/sdk/src/java/lineageos/providers/LineageSettings.java
+index ca9b4e1..75627ee 100644
+--- a/sdk/src/java/lineageos/providers/LineageSettings.java
++++ b/sdk/src/java/lineageos/providers/LineageSettings.java
+@@ -374,7 +374,7 @@ public final class LineageSettings {
+             new InclusiveIntegerRangeValidator(0, 86400);
+ 
+     private static final Validator sHardwareKeyActionvalidator =
+-            new InclusiveIntegerRangeValidator(0, 14);
++            new InclusiveIntegerRangeValidator(0, 15);
+ 
+     private static final Validator sAlwaysTrueValidator = new Validator() {
+         @Override
+diff --git a/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java b/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
+index 6ccd834..a335a9f 100644
+--- a/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
++++ b/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
+@@ -29,10 +29,11 @@ public class DeviceKeysConstants {
+         PLAY_PAUSE_MUSIC,
+         SCREENSHOT,
+         PARTIAL_SCREENSHOT,
+-        CYCLE_RINGER_MODE;
++        CYCLE_RINGER_MODE,
++        CONTEXTUAL_SEARCH;
+ 
+         public static Action fromIntSafe(int id) {
+-            if (id < NOTHING.ordinal() || id > Action.values().length) {
++            if (id < NOTHING.ordinal() || id >= Action.values().length) {
+                 return NOTHING;
+             }
+             return Action.values()[id];

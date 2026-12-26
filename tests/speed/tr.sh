@@ -1,0 +1,1 @@
+D=/data/local/tmp/part; atrace -b 24576 -t 5 gfx view sched freq sync > $D/tr.txt 2>/dev/null; dumpsys window | grep mCurrentFocus; ls -la $D/tr.txt; dumpsys SurfaceFlinger 2>/dev/null | grep -A14 -E "Output Layers|HWC layers" | grep -E "DEVICE|CLIENT|SOLID|launcher|compos" | head -14 | cut -c1-170; gzip -f $D/tr.txt; chmod a+r $D/tr.txt.gz

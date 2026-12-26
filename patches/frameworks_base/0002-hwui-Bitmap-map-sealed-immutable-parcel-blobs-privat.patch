@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 20 Dec 2026 10:39:45 +0000
+Subject: [PATCH 2/4] hwui: Bitmap: map sealed immutable parcel blobs privately
+ on pre-6.7 kernels
+
+writeBlob seals immutable blobs with F_SEAL_WRITE when F_SEAL_FUTURE_WRITE is not supported (Linux < 5.1). Before Linux 6.7 such a memfd refuses any MAP_SHARED mapping with EPERM, even PROT_READ, so every receiver failed with "Could not allocate bitmap data" (Launcher3 task icons, PackageInstaller pre-approval icons). Retry with a private read-only mapping for immutable bitmaps.
+
+Change-Id: I4c0c32f143f7567d8e8fd4ffabcd36faa6b8415c
+---
+ libs/hwui/jni/Bitmap.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+index 0d7d0715a..ad8a7c76f 100644
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -947,6 +947,13 @@ static jobject Bitmap_createFromParcel(JNIEnv* env, jobject, jobject parcel) {
+                     flags |= PROT_WRITE;
+                 }
+                 void* addr = mmap(nullptr, size, flags, MAP_SHARED, fd.get(), 0);
++                if (addr == MAP_FAILED && errno == EPERM && !isMutable) {
++                    // Before Linux 6.7 a memfd sealed with F_SEAL_WRITE (what writeBlob uses
++                    // when F_SEAL_FUTURE_WRITE is unavailable, e.g. Linux 4.4) refuses every
++                    // MAP_SHARED mapping, even a read-only one. An immutable bitmap only needs
++                    // to read the pixels, so a private read-only mapping is equivalent.
++                    addr = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd.get(), 0);
++                }
+                 if (addr == MAP_FAILED) {
+                     const int err = errno;
+                     ALOGW("mmap failed, error %d (%s)", err, strerror(err));

@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 16:54:25 +0800
+Subject: [PATCH] Glimpse: open what Google Camera wants to review
+
+Tapping its thumbnail sends com.android.camera.action.REVIEW, an older name
+of MediaStore.ACTION_REVIEW. Nothing on the phone handled it.
+---
+ app/src/main/AndroidManifest.xml                          | 1 +
+ .../org/lineageos/glimpse/viewmodels/IntentsViewModel.kt  | 8 +++++++-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index ba3fd18..2a8a330 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -55,6 +55,7 @@
+                 <action android:name="android.intent.action.VIEW" />
+                 <action android:name="android.provider.action.REVIEW" />
+                 <action android:name="android.provider.action.REVIEW_SECURE" />
++                <action android:name="com.android.camera.action.REVIEW" />
+ 
+                 <category android:name="android.intent.category.DEFAULT" />
+                 <category android:name="android.intent.category.BROWSABLE" />
+diff --git a/app/src/main/java/org/lineageos/glimpse/viewmodels/IntentsViewModel.kt b/app/src/main/java/org/lineageos/glimpse/viewmodels/IntentsViewModel.kt
+index b529e14..89d6bec 100644
+--- a/app/src/main/java/org/lineageos/glimpse/viewmodels/IntentsViewModel.kt
++++ b/app/src/main/java/org/lineageos/glimpse/viewmodels/IntentsViewModel.kt
+@@ -178,7 +178,8 @@ class IntentsViewModel(application: Application) : GlimpseViewModel(application)
+ 
+                 Intent.ACTION_VIEW -> ParsedIntent.ViewIntent(mediaItems.filterIsInstance<Media>())
+ 
+-                MediaStore.ACTION_REVIEW -> ParsedIntent.ReviewIntent(
++                MediaStore.ACTION_REVIEW,
++                ACTION_CAMERA_REVIEW -> ParsedIntent.ReviewIntent(
+                     AlbumViewModel.AlbumRequest(
+                         intent.extras?.getSerializable(
+                             ViewActivity.EXTRA_ALBUM_TYPE, AlbumType::class
+@@ -458,6 +459,11 @@ class IntentsViewModel(application: Application) : GlimpseViewModel(application)
+     }
+ 
+     companion object {
++        /**
++         * What [MediaStore.ACTION_REVIEW] was called before. Google Camera still uses it.
++         */
++        private const val ACTION_CAMERA_REVIEW = "com.android.camera.action.REVIEW"
++
+         private val LOG_TAG = IntentsViewModel::class.simpleName!!
+     }
+ }

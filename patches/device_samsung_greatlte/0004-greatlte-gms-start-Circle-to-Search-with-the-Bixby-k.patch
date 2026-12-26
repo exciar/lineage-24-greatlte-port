@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Mon, 21 Dec 2026 22:44:06 +0000
+Subject: [PATCH 4/6] greatlte: gms: start Circle to Search with the Bixby key
+
+---
+ lineage_greatlte_gms.mk                                   | 3 +++
+ overlay-gms/lineage-sdk/lineage/res/res/values/config.xml | 5 +++++
+ 2 files changed, 8 insertions(+)
+ create mode 100644 overlay-gms/lineage-sdk/lineage/res/res/values/config.xml
+
+diff --git a/lineage_greatlte_gms.mk b/lineage_greatlte_gms.mk
+index 313e615..cc52ddb 100644
+--- a/lineage_greatlte_gms.mk
++++ b/lineage_greatlte_gms.mk
+@@ -32,6 +32,9 @@ PRODUCT_PACKAGES += \
+     DocumentUIOverlay \
+     UpdaterGmsOverlayDevice
+ 
++# Bixby key starts Circle to Search
++PRODUCT_PACKAGE_OVERLAYS += device/samsung/greatlte/overlay-gms
++
+ # Device identifier. This must come after all inclusions
+ PRODUCT_DEVICE := greatlte
+ PRODUCT_NAME := lineage_greatlte_gms
+diff --git a/overlay-gms/lineage-sdk/lineage/res/res/values/config.xml b/overlay-gms/lineage-sdk/lineage/res/res/values/config.xml
+new file mode 100644
+index 0000000..52ce174
+--- /dev/null
++++ b/overlay-gms/lineage-sdk/lineage/res/res/values/config.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Bixby key (KEYCODE_ASSIST) short press: 15 - Circle to Search -->
++    <integer name="config_pressOnAssistBehavior">15</integer>
++</resources>

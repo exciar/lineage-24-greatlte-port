@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Mon, 21 Dec 2026 22:44:06 +0000
+Subject: [PATCH 3/4] PhoneWindowManager: add a Circle to Search hardware key
+ action
+
+Change-Id: I775679d5039d0f0f1db75f31e1f91d0f2b1e50e1
+---
+ .../ContextualSearchManagerService.java       | 15 ++++++++--
+ .../server/policy/PhoneWindowManager.java     | 30 +++++++++++++++++++
+ 2 files changed, 42 insertions(+), 3 deletions(-)
+
+diff --git a/services/contextualsearch/java/com/android/server/contextualsearch/ContextualSearchManagerService.java b/services/contextualsearch/java/com/android/server/contextualsearch/ContextualSearchManagerService.java
+index 03ebdab1e..194477d8c 100644
+--- a/services/contextualsearch/java/com/android/server/contextualsearch/ContextualSearchManagerService.java
++++ b/services/contextualsearch/java/com/android/server/contextualsearch/ContextualSearchManagerService.java
+@@ -457,9 +457,18 @@ public class ContextualSearchManagerService extends SystemService {
+                 opts.toBundle(), userId);
+     }
+ 
++    /** The calling user, or the current user for calls made by system_server itself. */
++    private static int getTargetUserId() {
++        return Binder.getCallingPid() == Process.myPid()
++                ? ActivityManager.getCurrentUser()
++                : Binder.getCallingUserHandle().getIdentifier();
++    }
++
+     private void enforcePermission(@NonNull final String func) {
+         final Context ctx = getContext();
+-        if (!(ctx.checkCallingPermission(ACCESS_CONTEXTUAL_SEARCH) == PERMISSION_GRANTED
++        // OrSelf: hardware key actions call this from within system_server, which
++        // checkCallingPermission() always denies.
++        if (!(ctx.checkCallingOrSelfPermission(ACCESS_CONTEXTUAL_SEARCH) == PERMISSION_GRANTED
+                 || isCallerTemporary())) {
+             final String msg = "Permission Denial: Cannot call " + func + " from pid="
+                     + Binder.getCallingPid() + ", uid=" + Binder.getCallingUid();
+@@ -556,7 +565,7 @@ public class ContextualSearchManagerService extends SystemService {
+         @Override
+         public boolean isContextualSearchAvailable() {
+             return mContext.getPackageManager().hasSystemFeature(FEATURE_CONTEXTUAL_SEARCH)
+-                    && getResolvedLaunchIntent(Binder.getCallingUserHandle().getIdentifier())
++                    && getResolvedLaunchIntent(getTargetUserId())
+                             != null;
+         }
+ 
+@@ -595,7 +604,7 @@ public class ContextualSearchManagerService extends SystemService {
+         private void startContextualSearchInternal(final int entrypoint,
+                                                    @NonNull final ContextualSearchConfig config) {
+             final String callingPackage = mPackageManager.getNameForUid(Binder.getCallingUid());
+-            final int callingUserId = Binder.getCallingUserHandle().getIdentifier();
++            final int callingUserId = getTargetUserId();
+             mAssistDataRequester.cancel();
+             // Creates a new CallbackToken at mToken and an expiration handler.
+             issueToken(config);
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae56..b8aeda789 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -138,6 +138,7 @@ import android.app.PendingIntent;
+ import android.app.ProgressDialog;
+ import android.app.SearchManager;
+ import android.app.UiModeManager;
++import android.app.contextualsearch.ContextualSearchManager;
+ import android.bluetooth.BluetoothProfile;
+ import android.content.ActivityNotFoundException;
+ import android.content.BroadcastReceiver;
+@@ -240,6 +241,7 @@ import com.android.internal.display.BrightnessUtils;
+ import com.android.internal.inputmethod.SoftInputShowHideReason;
+ import com.android.internal.logging.MetricsLogger;
+ import com.android.internal.logging.nano.MetricsProto;
++import com.android.internal.os.BackgroundThread;
+ import com.android.internal.os.DeviceKeyHandler;
+ import com.android.internal.os.RoSystemProperties;
+ import com.android.internal.policy.IKeyguardDismissCallback;
+@@ -2309,6 +2311,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             case SCREENSHOT:
+             case PARTIAL_SCREENSHOT:
+                 return isScreenOn();
++            case CONTEXTUAL_SEARCH:
++                return isScreenOn() && !keyguardOn();
+             default:
+                 return !keyguardOn();
+         }
+@@ -2373,11 +2377,37 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             case CYCLE_RINGER_MODE:
+                 cycleRingerMode();
+                 break;
++            case CONTEXTUAL_SEARCH:
++                launchContextualSearch(event, assistInvocationType);
++                break;
+             default:
+                 break;
+         }
+     }
+ 
++    /** Starts contextual search, or the assistant when no provider is available. */
++    private void launchContextualSearch(KeyEvent event, int assistInvocationType) {
++        final int deviceId = event.getDeviceId();
++        final int displayId = event.getDisplayId();
++        final long eventTime = event.getEventTime();
++        // Starting it takes a screenshot, keep that off the policy thread.
++        BackgroundThread.getHandler().post(() -> {
++            try {
++                final ContextualSearchManager csm =
++                        mContext.getSystemService(ContextualSearchManager.class);
++                if (csm != null && csm.isContextualSearchAvailable()) {
++                    csm.startContextualSearch(
++                            ContextualSearchManager.ENTRYPOINT_LONG_PRESS_HOME);
++                    return;
++                }
++            } catch (RuntimeException e) {
++                Slog.e(TAG, "Failed to start contextual search", e);
++            }
++            mHandler.post(() -> launchAssistAction(null, deviceId, displayId, eventTime,
++                    assistInvocationType));
++        });
++    }
++
+     private void cycleRingerMode() {
+         final AudioManagerInternal audioManager = getAudioManagerInternal();
+         final int ringerMode;

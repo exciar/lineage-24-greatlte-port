@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Fri, 25 Dec 2026 17:31:13 +0000
+Subject: [PATCH 3/3] vold: guarantee FUSE mounts a share of the dirty pages
+
+The kernel limits FUSE strictly and gives a mount that was idle next to nothing at first. The first seconds of a fast write block for up to two seconds then: video recordings lose picture and sound. Write min_ratio, half of max_ratio, as well.
+
+Change-Id: Ie7beb7031fa6349e37b6880c1b4526a765bb055a
+---
+ Utils.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/Utils.cpp b/Utils.cpp
+index c5f03fb..6612819 100644
+--- a/Utils.cpp
++++ b/Utils.cpp
+@@ -1575,6 +1575,15 @@ void ConfigureMaxDirtyRatioForFuse(const std::string& fuse_mount, unsigned int m
+     if (!WriteStringToFd(std::to_string(max_ratio), fd)) {
+         PLOG(ERROR) << "Failed to write to " << max_ratio_file;
+     }
++
++    // The kernel limits FUSE strictly (BDI_CAP_STRICTLIMIT) and shares out the dirty pages by recent
++    // write speed. A mount that was idle starts with next to nothing, so the first seconds of a fast
++    // write, like a video recording, block for up to a second or two and lose picture and sound.
++    // Guarantee a part from the start.
++    const std::string min_ratio_file = StringPrintf("%s/min_ratio", fuseBdiPath.c_str());
++    if (!android::base::WriteStringToFile(std::to_string(max_ratio / 2), min_ratio_file)) {
++        PLOG(ERROR) << "Failed to write to " << min_ratio_file;
++    }
+ }
+ 
+ // Configures read ahead property of the fuse filesystem with the mount point |fuse_mount| by

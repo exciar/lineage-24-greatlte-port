@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 13:26:29 +0000
+Subject: [PATCH 39/40] universal8895-common: power: do not hold the big cores
+ back when an app starts
+
+LAUNCH allowed 1.94 GHz of 2.31. Seven apps start in 3.23 instead of 3.90 s.
+---
+ configs/power/powerhint.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/configs/power/powerhint.json b/configs/power/powerhint.json
+index c27fa9e..d8d0920 100644
+--- a/configs/power/powerhint.json
++++ b/configs/power/powerhint.json
+@@ -236,7 +236,7 @@
+             "PowerHint": "LAUNCH",
+             "Node": "CPUBigClusterMaxFreq",
+             "Duration": 5000,
+-            "Value": "1937000"
++            "Value": "2314000"
+         },
+         {
+             "PowerHint": "LAUNCH",

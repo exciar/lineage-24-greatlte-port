@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 05:57:31 +0000
+Subject: [PATCH 2/6] greatlte: inherit MindTheGapps 17.0.0 in
+ lineage_greatlte_gms
+
+vendor/partner_gms is not present in this tree. Inherit
+vendor/gapps/arm64/arm64-vendor.mk (MindTheGapps cinnamonbun) instead so
+lunch lineage_greatlte_gms builds with GApps baked in.
+---
+ lineage_greatlte_gms.mk | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/lineage_greatlte_gms.mk b/lineage_greatlte_gms.mk
+index b74caee..45afe57 100644
+--- a/lineage_greatlte_gms.mk
++++ b/lineage_greatlte_gms.mk
+@@ -25,11 +25,8 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
+ # Inherit some common Lineage stuff.
+ $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
+ 
+-# GApps
+-$(call inherit-product, vendor/lineage/config/partner_gms.mk)
+-
+-WITH_GMS := true
+-GMS_MAKEFILE := gms.mk
++# GApps (MindTheGapps 17.0.0, baked into /system/product and /system/system_ext)
++$(call inherit-product, vendor/gapps/arm64/arm64-vendor.mk)
+ 
+ PRODUCT_PACKAGES += \
+     DocumentUIOverlay \

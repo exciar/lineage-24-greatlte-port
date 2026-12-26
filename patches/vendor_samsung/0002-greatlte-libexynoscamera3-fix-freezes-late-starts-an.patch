@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Fri, 25 Dec 2026 17:51:11 +0000
+Subject: [PATCH 2/2] greatlte: libexynoscamera3: fix freezes, late starts and
+ a crash, offer 4K video
+
+Patched with tools/camera-fix (slot.c, caves.S, patch.py), only the 32-bit library:
+- buffer slots are reused, so the preview no longer stops after 32 RAW buffers (GCam: after one photo)
+- on flush the RAW buffers are given back at once, Android waited 5 s for them at every change of mode
+- late results of streams that are already gone are ignored instead of crashing the camera service
+- 3840x2160 is offered in place of 2880x2160
+---
+ greatlte/proprietary/lib/libexynoscamera3.so | Bin 1275093 -> 1275093 bytes
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+
+diff --git a/greatlte/proprietary/lib/libexynoscamera3.so b/greatlte/proprietary/lib/libexynoscamera3.so
+index 6c7d128ae502c53d0ba9cb26b1fb37fcaa7c3fb2..14753d2c2aaa9600288bcc5a25983cd5bfd43bd4 100644
+GIT binary patch
+delta 420
+zcmccm()a31--Z^(7N!>F7M2#)7Pc+yd(`UlKZx=$Xog?#|DqgxID$bt=!)*k5AH`Y
+zo=Yg`d);x*T<)}Ezl|HCj>&DOZ$0b`ui5#WzHz9tyk_PEvN`-e{5Jt&8z8ol`@x*>
+zUyt$Pe>J8DjAnd5Uc?XOf_^8C3%fo#@Q1qX*e~nGpwF>?l^f#&=MN5CTbyp}H>n2-
+z&v9ck_IAC0d)LSR_FQ)abeJxI9L4h>!R3*g)3**q24&|Et`GJM{vQ~4_<k@P5J=ej
+z;)8pFTY>wrjgm7MGfw7qxU;)~Se$ts?hzXmW-;1xTw%<Z=)`zI#Nfws#|*`Z${*}^
+zNX}6D@N~cO2c{jYUR5p=otQ3qWvLmu3Ah7YZ)B8E;Lfmr)>SqJhW(gu`vZ0MxW{ZC
+zznlMK*x&BL&9U8un^Vt+<?eUJ9qnb|oIuP4#N0s41H`;Q%(uNPod22ZbdE=SJkuxG
+m0ErJ1__uD)oxmT>IQ_s<KA!do<@`V_0K|gZCzK1h{sjP#JgVye
+
+delta 391
+zcmccm()a31--Z^(7N!>F7M2#)7Pc+yd(`T6Uw&|I-7wLO#f?F;=z{+j<$y;S3K0w%
+zOt*z46t($oJAGTjm>hBTB{P%5w|52Bp4MJW6D&L`U8-CvT!J1jY8e4la44~SRgTF2
+zz{tK#g2^rHhf+YVlja2mU5@?YZj45=oW9;>(ANQ(!~j&QsOqI0!ScGD!68D?vntvJ
+zXf(UyCq{-!7p4g^9u+Q(6P!M+DNt}>n82*y@FDN-jUNmQR&J~hfW|X%KiKr~zdgs@
+z#7qvCCMVWg3<@WIFepequyRYx1R1X!;rNM_0cfHkpC_N!^a;P%M5Z6mWM?sQ`J4Yi
+zl!0}_-WMO58TL1uvNFtLXJuFdr1gQ=1IShvWo5VyWPbp%x9b4$19kSe$826%hHeww
+z+g-Rhw!3h1>iMwz+bB7sy)2v)h`E568;E&;m=}oowwHzTKa<_Qpr2oZY5IYsd_3(F
+S%K3p<0Eh**Pbe31{R;qR0FC?r
+

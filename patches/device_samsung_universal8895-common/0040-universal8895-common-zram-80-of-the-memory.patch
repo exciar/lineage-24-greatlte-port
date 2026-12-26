@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 26 Dec 2026 13:26:29 +0000
+Subject: [PATCH 40/40] universal8895-common: zram: 80 % of the memory
+
+Big games need more than 2.7 GB of swap to load. Unused space takes no memory
+and switching between apps is as fast as before.
+---
+ ramdisk/etc/fstab.samsungexynos8895 | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/ramdisk/etc/fstab.samsungexynos8895 b/ramdisk/etc/fstab.samsungexynos8895
+index bcb4bf5..d4f9553 100644
+--- a/ramdisk/etc/fstab.samsungexynos8895
++++ b/ramdisk/etc/fstab.samsungexynos8895
+@@ -21,4 +21,4 @@
+ /devices/platform/10c00000.usb/10c00000.dwc3*           auto        auto    defaults    voldmanaged=usb:auto
+ 
+ # ZRAM
+-/dev/block/zram0                                        none        swap    defaults    zramsize=50%,max_comp_streams=8,zram_backingdev_size=512M
++/dev/block/zram0                                        none        swap    defaults    zramsize=80%,max_comp_streams=8,zram_backingdev_size=512M

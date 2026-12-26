@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sat, 19 Dec 2026 04:54:50 +0000
+Subject: [PATCH 23/37] universal8895-common: cap swcodec ION heapmask to
+ system heap
+
+Even with debug.stagefright.c2-poolmask=851968 (BLOB preferred over ION),
+C2Store still initializes ION during boot. Default
+ro.com.android.media.swcodec.ion.heapmask to 1 (EXYNOS_ION_HEAP_SYSTEM_MASK)
+instead of C2Store's 0xFFFFFFFF default so ION allocations never request
+Exynos secure/HPA heaps.
+---
+ system.prop | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/system.prop b/system.prop
+index 30e533a..6c70606 100644
+--- a/system.prop
++++ b/system.prop
+@@ -29,6 +29,8 @@ ro.arch=exynos8895
+ # 4.4 Exynos ION driver for heap mask ~0, which panics the kernel on the first
+ # allocation (SoundPool loading UI sounds during boot). ION|BUFFERQUEUE|BLOB.
+ debug.stagefright.c2-poolmask=851968
++# Also cap C2AllocatorIon's default heap mask (0xFFFFFFFF) to the Exynos system heap.
++ro.com.android.media.swcodec.ion.heapmask=1
+ ro.config.systemaudiodebug=abox&codecdsp
+ 
+ # Factory Reset Protection
