@@ -3,7 +3,6 @@
 Patches, manifests and build scripts for an unofficial LineageOS 24.0 port. It keeps Samsung's
 4.4 kernel and forward-ports the universal8895 LineageOS 23.2 trees to Android 17.
 
-**Status: runs on the author's phone. Personal project, use at your own risk.** No images are published here.
 
 ## What is in it
 
