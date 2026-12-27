@@ -1,0 +1,233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 27 Dec 2026 20:00:39 +0000
+Subject: [PATCH 10/13] exynos8895: optional higher clocks for the GPU and the
+ little cores
+
+Only used with the device tree properties gpu_max_clock_force, gpu_extra_volt
+and max-freq-force. Without them nothing changes.
+---
+ drivers/cpufreq/exynos-acme.c                 | 31 ++++++
+ .../platform/exynos/mali_kbase_platform.c     | 31 ++++++
+ drivers/soc/samsung/cal-if/fvmap.c            | 98 +++++++++++++++++++
+ 3 files changed, 160 insertions(+)
+
+diff --git a/drivers/cpufreq/exynos-acme.c b/drivers/cpufreq/exynos-acme.c
+index 8e6cef0d..b73ead33 100644
+--- a/drivers/cpufreq/exynos-acme.c
++++ b/drivers/cpufreq/exynos-acme.c
+@@ -1196,6 +1196,33 @@ static int init_dm(struct exynos_cpufreq_domain *domain,
+ 	return register_exynos_dm_freq_scaler(domain->dm_type, dm_scaler);
+ }
+ 
++/*
++ * Steps are taken one by one from the maximum of the chip table up. One without
++ * a voltage, or with the same voltage as the step below it (a placeholder in
++ * the chip table), ends it.
++ */
++static void force_max_freq(struct exynos_cpufreq_domain *domain, unsigned int want)
++{
++	struct dvfs_rate_volt rv[48];
++	unsigned int max = domain->max_freq;
++	int num, i, cur = -1;
++
++	num = cal_dfs_get_rate_asv_table(domain->cal_id, rv);
++	for (i = 0; i < num; i++)
++		if (rv[i].rate == max)
++			cur = i;
++
++	/* the table starts with the highest rate */
++	while (cur > 0 && rv[cur - 1].rate > rv[cur].rate &&
++	       rv[cur - 1].rate <= want && rv[cur - 1].volt > rv[cur].volt)
++		cur--;
++
++	if (cur >= 0)
++		domain->max_freq = rv[cur].rate;
++	pr_info("CPUFREQ of domain%d: max-freq-force %u: chip limit %u, using %u\n",
++		domain->id, want, max, domain->max_freq);
++}
++
+ static __init int init_domain(struct exynos_cpufreq_domain *domain,
+ 					struct device_node *dn)
+ {
+@@ -1216,6 +1243,10 @@ static __init int init_domain(struct exynos_cpufreq_domain *domain,
+ 	 */
+ 	if (!of_property_read_u32(dn, "max-freq", &val))
+ 		domain->max_freq = min(domain->max_freq, val);
++
++	/* "max-freq-force" can raise it, but only to a step with its own voltage */
++	if (!of_property_read_u32(dn, "max-freq-force", &val))
++		force_max_freq(domain, val);
+ 	if (!of_property_read_u32(dn, "min-freq", &val))
+ 		domain->min_freq = max(domain->min_freq, val);
+ 
+diff --git a/drivers/gpu/arm/b_r16p0/platform/exynos/mali_kbase_platform.c b/drivers/gpu/arm/b_r16p0/platform/exynos/mali_kbase_platform.c
+index 02042aef..0f312dbd 100644
+--- a/drivers/gpu/arm/b_r16p0/platform/exynos/mali_kbase_platform.c
++++ b/drivers/gpu/arm/b_r16p0/platform/exynos/mali_kbase_platform.c
+@@ -352,6 +352,36 @@ static int gpu_dvfs_update_config_data_from_dt(struct kbase_device *kbdev)
+ }
+ 
+ #ifdef CONFIG_MALI_DVFS
++/*
++ * "gpu_max_clock_force" raises both limits (the second one normally comes from
++ * the chip table). Steps are taken one by one from 546 MHz up; the first one
++ * without a voltage on both GPU rails ends it, so a step with 0 uV can never be used.
++ */
++extern bool fvmap_gpu_rate_has_volt(unsigned int rate);
++
++static void gpu_dvfs_force_max_clock(struct device_node *np, struct exynos_context *platform)
++{
++	static const int steps[] = { 572000, 683000, 764000 };	/* 839 hangs */
++	int i, best = 0;
++	u32 want;
++
++	if (of_property_read_u32(np, "gpu_max_clock_force", &want))
++		return;
++
++	for (i = 0; i < ARRAY_SIZE(steps) && steps[i] <= want; i++) {
++		if (!fvmap_gpu_rate_has_volt(steps[i]))
++			break;
++		best = steps[i];
++	}
++
++	pr_info("mali: gpu_max_clock_force %u: chip limit %d, using %d\n",
++		want, platform->gpu_max_clock_limit, best);
++	if (best > platform->gpu_max_clock)
++		platform->gpu_max_clock = best;
++	if (best > platform->gpu_max_clock_limit)
++		platform->gpu_max_clock_limit = best;
++}
++
+ static int gpu_dvfs_update_asv_table(struct kbase_device *kbdev)
+ {
+ 	struct exynos_context *platform = kbdev->platform_context;
+@@ -379,6 +409,7 @@ static int gpu_dvfs_update_asv_table(struct kbase_device *kbdev)
+ 	}
+ 	dvfs_table = gpu_dvfs_table_default;
+ 
++	gpu_dvfs_force_max_clock(np, platform);
+ 	cal_get_dvfs_lv_num = cal_dfs_get_lv_num(platform->g3d_cmu_cal_id);
+ 	cal_table_size = cal_dfs_get_rate_asv_table(platform->g3d_cmu_cal_id, g3d_rate_volt);
+ 	if (!cal_table_size)
+diff --git a/drivers/soc/samsung/cal-if/fvmap.c b/drivers/soc/samsung/cal-if/fvmap.c
+index e4c1512b..e3c75cae 100644
+--- a/drivers/soc/samsung/cal-if/fvmap.c
++++ b/drivers/soc/samsung/cal-if/fvmap.c
+@@ -1,4 +1,7 @@
+ #include <linux/types.h>
++#include <linux/of.h>
++#include <linux/io.h>
++#include <linux/string.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+ #include <linux/io.h>
+@@ -175,6 +178,99 @@ int fvmap_get_raw_voltage_table(unsigned int id)
+ 	return 0;
+ }
+ 
++/*
++ * GPU steps above 572 MHz have 0 uV in the table of production chips.
++ * "gpu_extra_volt" (pairs of kHz and uV) in the GPU node gives them a voltage
++ * in the table that the ACPM firmware works from. Steps that already have a
++ * voltage are never changed, and nothing above Samsung's own voltage for
++ * 764 MHz (781250 uV) is accepted. 839 MHz hung the GPU in a test.
++ */
++#define GPU_EXTRA_MIN_RATE	572000
++#define GPU_EXTRA_MAX_UV	781250
++#define GPU_EXTRA_PAIRS		3
++
++/* True if both GPU rails have a sane voltage for this rate (kHz). */
++bool fvmap_gpu_rate_has_volt(unsigned int rate)
++{
++	volatile struct fvmap_header *hdr = fvmap_base;
++	struct rate_volt_header *fv;
++	struct vclk *vclk;
++	int size, i, j, rails = 0;
++
++	if (!fvmap_base)
++		return false;
++
++	size = cmucal_get_list_size(ACPM_VCLK_TYPE);
++	for (i = 0; i < size; i++) {
++		vclk = cmucal_get_node(ACPM_VCLK_TYPE | i);
++		if (!vclk || (strcmp(vclk->name, "dvfs_g3d") &&
++			      strcmp(vclk->name, "dvs_g3dm")))
++			continue;
++		fv = fvmap_base + hdr[i].o_ratevolt;
++		for (j = 0; j < hdr[i].num_of_lv; j++)
++			if (fv->table[j].rate == rate &&
++			    fv->table[j].volt >= 500000 &&
++			    fv->table[j].volt <= GPU_EXTRA_MAX_UV)
++				rails++;
++	}
++
++	return rails == 2;
++}
++
++static void fvmap_gpu_extra_volt(const char *name,
++		struct rate_volt_header *fv, int num_of_lv)
++{
++	struct device_node *np;
++	u32 val[GPU_EXTRA_PAIRS * 2];
++	unsigned int base = 0;
++	int n, i, j;
++
++	if (strcmp(name, "dvfs_g3d") && strcmp(name, "dvs_g3dm"))
++		return;
++
++	np = of_find_compatible_node(NULL, NULL, "arm,mali");
++	if (!np)
++		return;
++	n = of_property_count_u32_elems(np, "gpu_extra_volt");
++	if (n <= 0 || n > GPU_EXTRA_PAIRS * 2 || (n & 1) ||
++	    of_property_read_u32_array(np, "gpu_extra_volt", val, n)) {
++		of_node_put(np);
++		return;
++	}
++	of_node_put(np);
++
++	for (j = 0; j < num_of_lv; j++)
++		if (fv->table[j].rate == GPU_EXTRA_MIN_RATE)
++			base = fv->table[j].volt;
++	if (!base) {
++		pr_err("gpu_extra_volt: %s: no voltage at %d, ignored\n",
++			name, GPU_EXTRA_MIN_RATE);
++		return;
++	}
++
++	for (i = 0; i < n; i += 2) {
++		if (val[i] <= GPU_EXTRA_MIN_RATE || val[i + 1] < base ||
++		    val[i + 1] > GPU_EXTRA_MAX_UV || val[i + 1] % 6250) {
++			pr_err("gpu_extra_volt: %s: %u kHz %u uV refused\n",
++				name, val[i], val[i + 1]);
++			continue;
++		}
++		for (j = 0; j < num_of_lv; j++) {
++			if (fv->table[j].rate != val[i])
++				continue;
++			if (fv->table[j].volt) {
++				pr_info("gpu_extra_volt: %s: %u kHz keeps %u uV\n",
++					name, val[i], fv->table[j].volt);
++				continue;
++			}
++			writel(val[i + 1], &fv->table[j].volt);
++			pr_info("gpu_extra_volt: %s: %u kHz set %u, reads %u uV\n",
++				name, val[i], val[i + 1],
++				readl(&fv->table[j].volt));
++		}
++	}
++}
++
+ static void fvmap_copy_from_sram(void __iomem *map_base, void __iomem *sram_base)
+ {
+ 	volatile struct fvmap_header *fvmap_header, *header;
+@@ -226,6 +322,8 @@ static void fvmap_copy_from_sram(void __iomem *map_base, void __iomem *sram_base
+ 			cal_dfs_set_volt_margin(i | ACPM_VCLK_TYPE,
+ 						init_margin_table[i]);
+ 
++		fvmap_gpu_extra_volt(vclk->name, old, fvmap_header[i].num_of_lv);
++
+ 		for (j = 0; j < fvmap_header[i].num_of_lv; j++) {
+ 			new->table[j].rate = old->table[j].rate;
+ 			new->table[j].volt = old->table[j].volt;

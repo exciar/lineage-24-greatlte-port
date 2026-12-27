@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 27 Dec 2026 20:28:40 +0000
+Subject: [PATCH 12/13] thermal: gpu_cooling: leave unused rows out of the
+ power table
+
+They have clock 0 and power 0, and as the last entry they were taken for the
+fastest step: the GPU went to its lowest clock as soon as the control started.
+---
+ drivers/thermal/gpu_cooling.c | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/thermal/gpu_cooling.c b/drivers/thermal/gpu_cooling.c
+index 1096ed50..1e97a78a 100644
+--- a/drivers/thermal/gpu_cooling.c
++++ b/drivers/thermal/gpu_cooling.c
+@@ -282,7 +282,9 @@ static int build_dyn_power_table(struct gpufreq_cooling_device *gpufreq_device,
+ 
+ 		freq = gpu_dvfs_get_clock(num_opps - i - 1);
+ 
+-		if (freq > gpu_dvfs_get_max_freq())
++		/* rows of the DVFS table which this chip does not use are all 0 */
++		if (freq == 0 || freq > gpu_dvfs_get_max_freq() ||
++		    gpu_dvfs_get_voltage(freq) <= 0)
+ 			continue;
+ 
+ 		voltage_mv = gpu_dvfs_get_voltage(freq) / 1000;
+@@ -294,13 +296,18 @@ static int build_dyn_power_table(struct gpufreq_cooling_device *gpufreq_device,
+ 		power = (u64)capacitance * (freq / 1000) * voltage_mv * voltage_mv;
+ 		do_div(power, 1000000000);
+ 
+-		power_table[i].frequency = (unsigned int)freq;
++		power_table[cnt].frequency = (unsigned int)freq;
+ 
+ 		/* power is stored in mW */
+-		power_table[i].power = power;
++		power_table[cnt].power = power;
+ 		cnt++;
+ 	}
+ 
++	if (!cnt) {
++		kfree(power_table);
++		return -EINVAL;
++	}
++
+ 	gpufreq_device->dyn_power_table = power_table;
+ 	gpufreq_device->dyn_power_table_entries = cnt;
+ 

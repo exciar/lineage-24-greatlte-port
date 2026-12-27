@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 27 Dec 2026 20:00:39 +0000
+Subject: [PATCH 42/43] universal8895-common: power: do not hold back kernels
+ with higher clocks
+
+The kernel rounds these limits down to the clocks it has, so nothing changes
+with the stock ones.
+---
+ configs/power/powerhint.json | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/configs/power/powerhint.json b/configs/power/powerhint.json
+index d8d0920..176329c 100644
+--- a/configs/power/powerhint.json
++++ b/configs/power/powerhint.json
+@@ -79,7 +79,7 @@
+             "Name": "CPULittleClusterMaxFreq",
+             "Path": "/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq",
+             "Values": [
+-                "1690000",
++                "1794000",
+                 "1456000",
+                 "1248000",
+                 "1053000"
+@@ -102,7 +102,7 @@
+             "Name": "GPUMaxFreq",
+             "Path": "/sys/kernel/gpu/gpu_max_clock",
+             "Values": [
+-                "546000",
++                "764000",
+                 "455000",
+                 "385000"
+             ],
+@@ -272,7 +272,7 @@
+             "PowerHint": "CAMERA_LAUNCH",
+             "Node": "CPULittleClusterMaxFreq",
+             "Duration": 1000,
+-            "Value": "1690000"
++            "Value": "1794000"
+         },
+         {
+             "PowerHint": "CAMERA_LAUNCH",
+@@ -314,7 +314,7 @@
+             "PowerHint": "CAMERA_SHOT",
+             "Node": "CPULittleClusterMaxFreq",
+             "Duration": 1000,
+-            "Value": "1690000"
++            "Value": "1794000"
+         },
+         {
+             "PowerHint": "CAMERA_SHOT",
+@@ -404,7 +404,7 @@
+             "PowerHint": "EXPENSIVE_RENDERING",
+             "Node": "GPUMaxFreq",
+             "Duration": 0,
+-            "Value": "546000"
++            "Value": "764000"
+         },
+         {
+             "PowerHint": "DOUBLE_TAP_TO_WAKE",

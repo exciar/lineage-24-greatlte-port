@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 27 Dec 2026 20:42:10 +0000
+Subject: [PATCH 13/13] ARM64: dts: greatlte: let the GPU run at up to 764 MHz
+
+Tested on the phone: same pictures as at 546 MHz, compute tests pass, 1.15 to
+1.45 times the frames. 839 MHz hung the GPU.
+---
+ .../exynos/exynos8895-greatlte_common.dtsi    | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/exynos/exynos8895-greatlte_common.dtsi b/arch/arm64/boot/dts/exynos/exynos8895-greatlte_common.dtsi
+index a46652ce..535008db 100644
+--- a/arch/arm64/boot/dts/exynos/exynos8895-greatlte_common.dtsi
++++ b/arch/arm64/boot/dts/exynos/exynos8895-greatlte_common.dtsi
+@@ -3632,3 +3632,22 @@
+ 		};
+ 	};
+ };
++
++/*
++ * GPU up to 764 MHz, the chip table of the Note8 ends at 546 MHz. Rows: clock,
++ * down and up threshold in %, stay count, minimum clocks of memory and little
++ * cores, maximum clock of the big cores. Steps with 98/100 can never go up.
++ */
++&mali {
++	gpu_max_clock_force = <764000>;
++	gpu_extra_volt = <683000 768750 764000 781250>;
++	gpu_dvfs_table = <  839000    98  100   1  1794000  1690000     2002000
++	                    764000    98  100   1  1794000  1690000     2002000
++	                    683000    78   95   1  1794000  1690000     2002000
++	                    572000    78   95   1  1794000  1690000     2002000
++	                    546000    78   95   1  1794000  1690000     2002000
++	                    455000    78   85   1  1540000  1456000     2002000
++	                    385000    78   85   1  1352000  1248000     0
++	                    338000    78   85   1  1014000   949000     0
++	                    260000    78   85   1   421000        0     0 >;
++};

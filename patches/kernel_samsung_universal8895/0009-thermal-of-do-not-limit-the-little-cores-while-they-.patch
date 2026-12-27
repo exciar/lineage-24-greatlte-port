@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 27 Dec 2026 20:00:39 +0000
+Subject: [PATCH 09/13] thermal: of: do not limit the little cores while they
+ are cool
+
+The first range of the ECT table holds the stock maximum, which kept a cluster
+with max-freq-force at that clock at any temperature.
+---
+ drivers/thermal/of-thermal.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/drivers/thermal/of-thermal.c b/drivers/thermal/of-thermal.c
+index d267f8fe..ff864bb7 100644
+--- a/drivers/thermal/of-thermal.c
++++ b/drivers/thermal/of-thermal.c
+@@ -599,6 +599,16 @@ thermal_zone_of_sensor_register(struct device *dev, int sensor_id, void *data,
+ 				if ((zone == ARRAY_SIZE(tz_zone_names) && level == 0) || level == THERMAL_CSTATE_INVALID)
+ 					level = max_level;
+ 
++				/*
++				 * The first range is "not hot". If the cluster was
++				 * raised above the chip table (max-freq-force), its
++				 * limit would hold the old maximum at any temperature.
++				 */
++				if (zone == APOLLO && i == 0 && level != THERMAL_CSTATE_INVALID &&
++				    function->num_of_range > 1 &&
++				    function->range_list[1].lower_bound_temperature >= 60)
++					level = 0;
++
+ 				if (level > 100) {
+ 					dev_err(dev, "Level is invalid!!! freq = %u, level = %lu, max_level=%lu\n",
+ 							freq, level, max_level);
