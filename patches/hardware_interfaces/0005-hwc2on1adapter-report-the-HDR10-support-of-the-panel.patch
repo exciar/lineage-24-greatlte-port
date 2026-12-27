@@ -1,0 +1,150 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Sun, 27 Dec 2026 20:42:10 +0000
+Subject: [PATCH 5/5] hwc2on1adapter: report the HDR10 support of the panel
+
+Off unless the property debug.hwc.hdr10 is 1. Layers in HDR10 or HLG are tone
+mapped by the GPU, HWC1 cannot be told that a layer is HDR. Not tested on a
+phone yet.
+
+Change-Id: Ib002177b14fdef0aecb33f2bba8526fef5e1c738
+---
+ .../utils/hwc2on1adapter/HWC2On1Adapter.cpp   | 81 +++++++++++++++++--
+ .../include/hwc2on1adapter/HWC2On1Adapter.h   |  1 +
+ 2 files changed, 75 insertions(+), 7 deletions(-)
+
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+index 6223fa8..1a8d015 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+@@ -32,8 +32,12 @@
+ #include <sstream>
+ #include <type_traits>
+ 
++#include <cutils/properties.h>
++#include <fcntl.h>
+ #include <hardware/hwcomposer.h>
+ #include <log/log.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
+ #include <utils/Trace.h>
+ 
+ using namespace std::chrono_literals;
+@@ -710,11 +714,63 @@ Error HWC2On1Adapter::Display::getDozeSupport(int32_t* outSupport) {
+     return Error::None;
+ }
+ 
++// HWC1 has no call for the HDR types of the panel, but the display driver of
++// the Exynos 8895 does (the same ioctls that libexynosdisplay uses).
++struct ExynosHdrTypes {
++    uint32_t types[4];
++};
++struct ExynosHdrInfo {
++    int32_t numTypes;
++    int32_t maxLuminance;         // all three in 1/10000 nits
++    int32_t maxAverageLuminance;
++    int32_t minLuminance;
++};
++static constexpr const char* kFramebufferDevice = "/dev/graphics/fb0";
++#define EXYNOS_GET_HDR_TYPES _IOW('F', 400, struct ExynosHdrTypes)
++#define EXYNOS_GET_HDR_INFO _IOW('F', 401, struct ExynosHdrInfo)
++
++static bool readPanelHdr(ExynosHdrTypes* outTypes, ExynosHdrInfo* outInfo) {
++    int fd = open(kFramebufferDevice, O_RDWR | O_CLOEXEC);
++    if (fd < 0) {
++        ALOGE("getHdrCapabilities: cannot open %s: %s", kFramebufferDevice,
++                strerror(errno));
++        return false;
++    }
++    bool ok = ioctl(fd, EXYNOS_GET_HDR_INFO, outInfo) >= 0 &&
++            ioctl(fd, EXYNOS_GET_HDR_TYPES, outTypes) >= 0;
++    if (!ok) {
++        ALOGE("getHdrCapabilities: ioctl failed: %s", strerror(errno));
++    }
++    close(fd);
++    return ok && outInfo->numTypes >= 0 && outInfo->numTypes <= 4;
++}
++
+ Error HWC2On1Adapter::Display::getHdrCapabilities(uint32_t* outNumTypes,
+-        int32_t* /*outTypes*/, float* /*outMaxLuminance*/,
+-        float* /*outMaxAverageLuminance*/, float* /*outMinLuminance*/) {
+-    // This isn't supported on HWC1, so per the HWC2 header, return numTypes = 0
+-    *outNumTypes = 0;
++        int32_t* outTypes, float* outMaxLuminance,
++        float* outMaxAverageLuminance, float* outMinLuminance) {
++    // Off unless debug.hwc.hdr10 is 1. Only the built-in panel has HDR data.
++    ExynosHdrTypes types = {};
++    ExynosHdrInfo info = {};
++    if (mType != DisplayType::Physical || mHwc1Id != HWC_DISPLAY_PRIMARY ||
++            !property_get_bool("debug.hwc.hdr10", false) ||
++            !readPanelHdr(&types, &info)) {
++        *outNumTypes = 0;
++        return Error::None;
++    }
++
++    uint32_t numTypes = static_cast<uint32_t>(info.numTypes);
++    if (outTypes != nullptr) {
++        numTypes = std::min(numTypes, *outNumTypes);
++        for (uint32_t i = 0; i < numTypes; i++) {
++            outTypes[i] = static_cast<int32_t>(types.types[i]);
++        }
++    }
++    *outNumTypes = numTypes;
++    *outMaxLuminance = info.maxLuminance / 10000.0f;
++    *outMaxAverageLuminance = info.maxAverageLuminance / 10000.0f;
++    *outMinLuminance = info.minLuminance / 10000.0f;
++    ALOGI("getHdrCapabilities: %u types, max %.1f, average %.1f, min %.4f nits",
++            numTypes, *outMaxLuminance, *outMaxAverageLuminance, *outMinLuminance);
+     return Error::None;
+ }
+ 
+@@ -1955,7 +2011,8 @@ HWC2On1Adapter::Layer::Layer(Display& display)
+     mZ(0),
+     mReleaseFence(),
+     mHwc1Id(0),
+-    mHasUnsupportedPlaneAlpha(false) {}
++    mHasUnsupportedPlaneAlpha(false),
++    mHasUnsupportedDataspace(false) {}
+ 
+ bool HWC2On1Adapter::SortLayersByZ::operator()(const std::shared_ptr<Layer>& lhs,
+                                                const std::shared_ptr<Layer>& rhs) const {
+@@ -2015,7 +2072,16 @@ Error HWC2On1Adapter::Layer::setCompositionType(Composition type) {
+     return Error::None;
+ }
+ 
+-Error HWC2On1Adapter::Layer::setDataspace(android_dataspace_t) {
++Error HWC2On1Adapter::Layer::setDataspace(android_dataspace_t dataspace) {
++    // HWC1 cannot be told that a layer is HDR and would show it with wrong
++    // colors, so such a layer has to be tone mapped by the client.
++    auto transfer = static_cast<uint32_t>(dataspace) & HAL_DATASPACE_TRANSFER_MASK;
++    bool isHdr = transfer == HAL_DATASPACE_TRANSFER_ST2084 ||
++            transfer == HAL_DATASPACE_TRANSFER_HLG;
++    if (isHdr != mHasUnsupportedDataspace) {
++        mHasUnsupportedDataspace = isHdr;
++        mDisplay.markGeometryChanged();
++    }
+     return Error::None;
+ }
+ 
+@@ -2230,7 +2296,8 @@ void HWC2On1Adapter::Layer::applyCompositionType(hwc_layer_1_t& hwc1Layer) {
+     // HWC1 never supports color transforms or dataspaces and only sometimes
+     // supports plane alpha (depending on the version). These require us to drop
+     // some or all layers to client composition.
+-    if (mHasUnsupportedPlaneAlpha || mDisplay.hasColorTransform() ||
++    if (mHasUnsupportedPlaneAlpha || mHasUnsupportedDataspace ||
++            mDisplay.hasColorTransform() ||
+             hasUnsupportedBackgroundColor()) {
+         hwc1Layer.compositionType = HWC_FRAMEBUFFER;
+         hwc1Layer.flags = HWC_SKIP_LAYER;
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h b/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
+index a2f76f9..2c77176 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/include/hwc2on1adapter/HWC2On1Adapter.h
+@@ -618,6 +618,7 @@ private:
+ 
+             size_t mHwc1Id;
+             bool mHasUnsupportedPlaneAlpha;
++            bool mHasUnsupportedDataspace;
+     };
+ 
+     // Utility tempate calling a Layer object method based on ID parameters:
