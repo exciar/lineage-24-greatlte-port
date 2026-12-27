@@ -6,6 +6,7 @@ universal8895 LineageOS 23.2 trees, moved up to Android 17.
 ## What's added
 
 This is what's different from plain LineageOS and from the trees I started with. All numbers are from my own phone.
+The parts marked (new) are from 2026-12-28. They're in the patches here, but not in the 2026-12-27 release yet.
 
 ### Google build only
 
@@ -25,6 +26,9 @@ I can't redistribute these apps, so they're not in the releases. You can build t
 - Tapping the thumbnail in Google Camera opens the photo in the gallery (Glimpse)
 - Hardware VP9 decoding works and takes about a third of the CPU time of software decoding
 - Video colours are correct (BT.709, BT.2020, full range). The stock Mali driver draws every video as BT.601
+- (new) HDR10. The screen can report HDR10 to apps (540 nits), and HDR10 video is converted to the normal range by the GPU. The panel's own
+  HDR mode isn't used. It's off until `debug.hwc.hdr10` is 1 when the display service starts. I set that at every start with a script in
+  `/data/adb/post-fs-data.d` (KernelSU)
 
 ### Graphics (both builds)
 
@@ -33,6 +37,12 @@ Drawing off-screen, it averages 9 to 22 % faster than stock Mali in OpenGL ES an
 scenes you count. A few single scenes are slower.
 
 - Genshin Impact used to crash at sign-in because of its shaders. That's fixed, and large shaders compile several times faster
+- (new) Driver v2.0 has the Vulkan features DXVK asks for: Vulkan 1.3, geometry and tessellation shaders, transform feedback, BC1 to BC7
+  textures, descriptor indexing and more. It needs about 0.8 µs more CPU time per draw call than the version before. OpenGL ES didn't change
+- (new) The GPU runs at up to 764 MHz instead of 546. In my off-screen tests that gave 1.15 to 1.45 times the frames. It holds 764 MHz for about
+  9 seconds of full load, then settles at 572 to 683 MHz at 78 °C
+- (new) The heat control of the GPU works. It mixed up kHz and MHz and never slowed the GPU down, and it took empty rows of the clock table
+  for the fastest step
 - Stock Mali is still there as the fallback. Switch as root with `panfrost status`, `panfrost gles on|off` and `panfrost vulkan on|off`, then restart.
   If the phone doesn't finish starting with Panfrost, the next start goes back to Mali
 - Apps can use the stock driver's Vulkan too. It was missing from the image
@@ -47,11 +57,18 @@ scenes you count. A few single scenes are slower.
 | Compressed swap (zram) | 2.7 GB | 4.2 GB |
 | Finding and opening files, with the kernel built for speed (`-O2`) | | 11-17 % faster |
 
+- (new) The 352 MB of memory reserved for the camera is lent out as file cache while the camera is closed
+- (new) The kernel can run the little cores at 1794 MHz instead of 1690. That's off, and I haven't tested it. `scripts/make-test-image.py` turns it on in a
+  finished `boot.img`
+
 ### Desktop mode (both builds)
 
-Plug in a monitor over USB-C (DisplayPort) and you get a desktop with windows. The phone's own screen turns off 15 s after the last
-touch while you use the monitor, and the power button should wake it. I also build the display adapter from source now and only send a
+Plug in a monitor over USB-C (DisplayPort) and you get a desktop with windows. I build the display adapter from source and only send a
 new picture to the screen that changed, which should stop the phone screen from flickering.
+
+- (new) Apps pinned to the monitor's taskbar should stay there after a restart. The launcher used to delete the ones that didn't fit the phone's own dock
+- (new) The phone's own screen stays on by default now. To turn it off while you use the monitor, set the time in milliseconds:
+  `settings put global desktop_built_in_screen_off_timeout 15000`
 
 ### System (both builds)
 
@@ -63,6 +80,11 @@ new picture to the screen that changed, which should stop the phone screen from 
 ### Not working or not confirmed yet
 
 - The released build (no Google apps) hasn't been run on a phone in this version. I use the Google build myself
+- 764 MHz is an overclock. Samsung has the step in its tables but gives no voltage for it on my chip, so the patch uses the voltage of another
+  grade. It passed my stress tests on one phone, but no real game yet, and yours may not take it. Leave out kernel patch 0013 to stay at 546 MHz
+- Driver v2.0 passed my feature tests, but I haven't tried DXVK, a Windows game launcher or a real game with it
+- HDR10 with a monitor connected isn't tested, and neither are the pinned taskbar apps after a restart
+- I haven't tested the front camera, 4K recording or sleep since lending out the camera memory
 - Stabilization while walking and the newest Google Camera white balance still need real test shots
 - I don't know yet if the phone screen flicker in desktop mode is gone. With a monitor connected the phone also loses about 1 % of battery a minute
 - Play Integrity doesn't pass
@@ -73,7 +95,8 @@ new picture to the screen that changed, which should stop the phone screen from 
 
 - `local_manifests/`: extra repositories on top of the LineageOS 24.0 manifest
 - `patches/<project>/`: one `git format-patch` series per project (`/` in the path is `_`)
-- `scripts/`: sync, patch and build helpers. They expect the sources in `~/l24/src` and this repository in `~/l24/port`. `scripts/zip/` makes the flashable zip
+- `scripts/`: sync, patch and build helpers. They expect the sources in `~/l24/src` and this repository in `~/l24/port`. `scripts/zip/` makes the flashable zip,
+  `scripts/make-test-image.py` changes the clocks in a finished `boot.img` without a new build
 - `notes/`: how the common tree was ported
 - `tests/camera-fix/`: source of the camera library patch and the stabilizer, with tests
 - `tests/speed/`: what I used to measure scrolling, app starts, idle load and the VP9 decoder
@@ -117,6 +140,7 @@ here, its installer stops on TWRP's 4.4 kernel. Builds are signed with test keys
 - [CakesTwix](https://github.com/CakesTwix) for the [universal8895 trees](https://codeberg.org/universal8895) this port is based on
 - [qcom-toolbox](https://github.com/qcom-toolbox) for the [Android 17 port for the Galaxy S8](https://github.com/qcom-toolbox/lineage-24-dreamlte-port).
   The patches I took from it keep their author
+- [zenithblue-oss](https://github.com/zenithblue-oss/panvk-kbase-android) for the PanVK patches (MIT) that driver v2.0 builds on
 - [LineageOS](https://github.com/LineageOS), [Mesa](https://mesa3d.org) (Panfrost and PanVK), [acroreiser](https://github.com/acroreiser) (PhhIms),
   [KernelSU](https://github.com/tiann/KernelSU), [NikGapps](https://nikgapps.com), Zoran (ZGCAM)
 
