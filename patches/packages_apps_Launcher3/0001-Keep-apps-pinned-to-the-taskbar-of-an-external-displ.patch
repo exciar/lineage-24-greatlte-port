@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: exciar <bayoca.edgarneil.moya@protonmail.com>
+Date: Mon, 28 Dec 2026 03:38:05 +0800
+Subject: [PATCH] Keep apps pinned to the taskbar of an external display
+
+The taskbar on an external display offers the hotseat slots of the desktop
+or tablet grid (6), but stores pinned apps in the phone's database. On a
+phone with a smaller hotseat every reload of the launcher dropped the items
+beyond it ("Item position overlap") and deleted them.
+
+Accept hotseat items up to the size of that taskbar when loading. The
+phone's hotseat already skips items outside its grid. Ignore them as well
+when a grid migration looks for free hotseat slots, which would run past
+the end of the array otherwise.
+
+Change-Id: I9af571073f7c97d9c9570d810805e490ad15ea9d
+---
+ .../android/launcher3/InvariantDeviceProfile.java   |  6 ++++++
+ .../launcher3/model/GridSizeMigrationLogic.kt       |  5 ++++-
+ src/com/android/launcher3/model/LoaderCursor.kt     | 13 ++++++++++---
+ 3 files changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/src/com/android/launcher3/InvariantDeviceProfile.java b/src/com/android/launcher3/InvariantDeviceProfile.java
+index 92528c0..5880117 100644
+--- a/src/com/android/launcher3/InvariantDeviceProfile.java
++++ b/src/com/android/launcher3/InvariantDeviceProfile.java
+@@ -184,6 +184,12 @@ public class InvariantDeviceProfile {
+      */
+     public int numDatabaseHotseatIcons;
+ 
++    /**
++     * Number of hotseat icons the taskbar of an external display can show, see the desktop and
++     * tablet grids in device_profiles.xml. A phone keeps items pinned there in the same database.
++     */
++    public static final int MAX_EXTERNAL_TASKBAR_ICONS = 6;
++
+     public float[] hotseatBarBottomSpace;
+     public float[] hotseatQsbSpace;
+ 
+diff --git a/src/com/android/launcher3/model/GridSizeMigrationLogic.kt b/src/com/android/launcher3/model/GridSizeMigrationLogic.kt
+index e6958fd..0cc86c7 100644
+--- a/src/com/android/launcher3/model/GridSizeMigrationLogic.kt
++++ b/src/com/android/launcher3/model/GridSizeMigrationLogic.kt
+@@ -473,7 +473,10 @@ constructor(
+         val remainingItemsToPlace: MutableList<DbEntry> = ArrayList(itemsToPlace)
+         val occupied = BooleanArray(hotseatSize)
+         for (entry in placedHotseatItems) {
+-            occupied[entry.screenId] = true
++            // Items pinned to the taskbar of an external display can be beyond the hotseat size
++            if (entry.screenId < hotseatSize) {
++                occupied[entry.screenId] = true
++            }
+         }
+ 
+         for (i in occupied.indices) {
+diff --git a/src/com/android/launcher3/model/LoaderCursor.kt b/src/com/android/launcher3/model/LoaderCursor.kt
+index e0606b9..f85e4d8 100644
+--- a/src/com/android/launcher3/model/LoaderCursor.kt
++++ b/src/com/android/launcher3/model/LoaderCursor.kt
+@@ -421,11 +421,18 @@ constructor(
+         val containerIndex = item.screenId
+         if (item.container == CONTAINER_HOTSEAT) {
+             val hotseatOccupancy = occupied[CONTAINER_HOTSEAT]
++            // The taskbar on an external display has more slots than the hotseat of a phone. Keep
++            // the items pinned there, the phone's hotseat skips what does not fit.
++            val numHotseatSlots =
++                maxOf(
++                    idp.numDatabaseHotseatIcons,
++                    InvariantDeviceProfile.MAX_EXTERNAL_TASKBAR_ICONS,
++                )
+ 
+-            if (item.screenId >= idp.numDatabaseHotseatIcons) {
++            if (item.screenId >= numHotseatSlots) {
+                 Log.e(
+                     TAG,
+-                    "Error loading shortcut $item into hotseat position ${item.screenId}, position out of bounds: (0 to ${idp.numDatabaseHotseatIcons - 1})",
++                    "Error loading shortcut $item into hotseat position ${item.screenId}, position out of bounds: (0 to ${numHotseatSlots - 1})",
+                 )
+                 return false
+             }
+@@ -442,7 +449,7 @@ constructor(
+                     return true
+                 }
+             } else {
+-                val occupancy = GridOccupancy(idp.numDatabaseHotseatIcons, 1)
++                val occupancy = GridOccupancy(numHotseatSlots, 1)
+                 occupancy.cells[item.screenId][0] = true
+                 occupied.put(CONTAINER_HOTSEAT, occupancy)
+                 return true
